@@ -1,0 +1,57 @@
+# Choca Viejas 2
+
+![Choca Viejas 2](capturas/titulo.jpg)
+
+Carrera de combate **a contramano**, estilo arcade de los 90, en pixel art y pseudo-3D. De 1 a 4 jugadores en pantalla partida o contra bots. Corre en el navegador, sin instalar nada: compu, celular o tablet.
+
+**Para jugar:** abrí [`dist/index.html`](dist/index.html). Es un solo archivo (menos de 10 MB) y funciona sin internet.
+
+| | |
+|---|---|
+| ![Fotomulta](capturas/fotomulta.jpg) | ![Willy](capturas/willy.jpg) |
+| ![13 trucos](capturas/trucos.jpg) | ![4 jugadores](capturas/cuatro-jugadores.jpg) |
+
+## Qué tiene
+
+- **6 personajes:** Pana (una nutria), Rappi el delivery, James Ensalada Du Fruta en bici, Doña Norma, La Yesi y el Sargento Multa, cada uno con su poder de ÉXTASIS.
+- **5 barrios** y tres modos: campeonato, versus y contramano infinito.
+- **Saltos, rebotes** sobre los techos, aplastón, **willy** con equilibrio y **13 trucos** aéreos.
+- Entrenamiento, 15 misiones, niveles, colores desbloqueables y fotomultas.
+
+## Controles
+
+| | Teclado 1 | Teclado 2 | Joystick | Táctil |
+|---|---|---|---|---|
+| Doblar | A / D | ← / → | Stick o cruceta | Dedo en la mitad izquierda |
+| Willy | W | ↑ | Arriba | Stick arriba |
+| Freno, derrape, aplastón | S | ↓ | Abajo | Stick abajo |
+| **Salto** | Espacio | J | A | SALTO |
+| Golpe / truco | F o Z | K | X | GOLPE |
+| Turbo / éxtasis | G o X | L | B, RB o RT | TURBO |
+| Ítem / truco loco | H o C | Ñ | Y, LB o LT | ÍTEM |
+| Pausa | Enter o Esc | Enter | Start | II |
+
+Jugando solo, valen los dos teclados a la vez.
+
+## Para desarrollar
+
+JavaScript puro, sin librerías ni dependencias. `src/` se une en un solo HTML:
+
+```
+python tools/build.py                              # src/ + build/ -> dist/index.html
+python -m http.server 8123 --directory dist        # servirlo en localhost:8123
+```
+
+| Carpeta | Qué hay |
+|---|---|
+| `src/` | Motor, física, pistas, render, HUD, pantallas, sonido y controles |
+| `art/raw`, `art/audio` | Arte y audio originales |
+| `build/` | Arte y audio ya procesados |
+| `tools/pack.py`, `fonts.py`, `media.py` | Arte → pixel art, fuentes y compresión (Pillow, NumPy, SciPy) |
+| `tools/monkey.mjs`, `e2e*.mjs`, `touch.mjs`, `perf.mjs`, `sim.mjs` | Pruebas que juegan solas en Chrome: azar, teclado, táctil, rendimiento y balance |
+
+La física corre a 60 pasos por segundo y el dibujo interpola, así que se ve fluido en pantallas de 60, 75, 120 o 144 Hz. Si la máquina no llega, la calidad baja sola (se puede fijar en Opciones).
+
+## Créditos
+
+Arte, música y voces generados con IA y procesados para el juego. Fuentes Press Start 2P, Bungee y Bangers (licencia SIL OFL). Parodia humorística sin relación con ninguna marca. **Si tomás, no manejes.**

@@ -1,0 +1,13 @@
+// Prueba de punta a punta: Chrome real, teclas reales, tiempo real.
+import {spawn} from 'node:child_process';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
+const url=process.argv[2]||'http://localhost:8123/';const prof=fs.mkdtempSync(path.join(os.tmpdir(),'cv2-'));
+const ch=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--remote-debugging-port=9333','--user-data-dir='+prof,'--window-size=1280,720','--autoplay-policy=no-user-gesture-required','--mute-audio','--no-first-run','about:blank'],{stdio:'ignore'});
+const sl=ms=>new Promise(r=>setTimeout(r,ms));let t;for(let i=0;i<40;i++){try{t=(await(await fetch('http://127.0.0.1:9333/json')).json()).find(x=>x.type==='page');if(t)break}catch{}await sl(250)}
+const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const P={},errs=[];ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id){P[d.id]?.(d.result||d);delete P[d.id]}else if(d.method==='Runtime.exceptionThrown')errs.push(d.params.exceptionDetails.exception?.description?.slice(0,400));else if(d.method==='Runtime.consoleAPICalled'&&d.params.type==='error')errs.push(JSON.stringify(d.params.args).slice(0,300))};
+const S=(method,params={})=>new Promise(r=>{P[++id]=r;ws.send(JSON.stringify({id,method,params}))});const ev=async e=>{const r=await S('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)errs.push('ev '+r.exceptionDetails.text+' '+(r.exceptionDetails.exception?.description||'').slice(0,300));return r.result?.value};
+const VK={Enter:13,KeyA:65,KeyD:68,KeyW:87,KeyS:83,KeyF:70,KeyG:71,KeyH:72,KeyK:75,KeyL:76,ArrowLeft:37,ArrowRight:39,ArrowUp:38,ArrowDown:40,Space:32,Escape:27};
+const kd=c=>S('Input.dispatchKeyEvent',{type:'keyDown',code:c,key:c,windowsVirtualKeyCode:VK[c]||0}),ku=c=>S('Input.dispatchKeyEvent',{type:'keyUp',code:c,key:c,windowsVirtualKeyCode:VK[c]||0});const tap=async(c,h=60)=>{await kd(c);await sl(h);await ku(c)};
+const shot=async n=>{const r=await S('Page.captureScreenshot',{format:'jpeg',quality:82});fs.writeFileSync('shots/'+n+'.jpg',Buffer.from(r.data,'base64'))};
+const scr=()=>ev("Object.keys(CV2.S).find(k=>CV2.S[k]===CV2.SCR)");const wait=async(n,ms=15000)=>{const e=Date.now()+ms;while(Date.now()<e){if(await scr()===n)return true;await sl(80)}errs.push('no llegó a '+n+', está en '+await scr());return false};
+await S('Runtime.enable');await S('Page.enable');await S('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});await S('Page.navigate',{url});await sl(2500);
+export {S,ev,kd,ku,tap,shot,scr,wait,sl,errs};export const fin=()=>{ws.close();ch.kill()};

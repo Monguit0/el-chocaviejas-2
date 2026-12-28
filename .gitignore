@@ -1,0 +1,10 @@
+# pruebas, versiones viejas y hojas de contacto
+shots/
+art/old/
+art/c*.png
+art/raw/_*.png
+art/raw/*_ref.png
+art/prompts.json
+.claude/
+__pycache__/
+dist/t.js

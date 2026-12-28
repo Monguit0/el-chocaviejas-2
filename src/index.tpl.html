@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Choca Viejas 2</title>
+<meta name="claude:search" content="Choca Viejas 2: juego arcade estilo Neo Geo de los 90 en pixel art. Carrera de combate a contramano en pseudo-3D con motos, bicis, tráfico, viejas con changuito, turbo y modo éxtasis. De 1 a 4 jugadores en pantalla partida local o contra bots. Un racing de peleas tipo Road Rash con humor de barrio.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05030f">
+<style>
+html,body{margin:0;height:100%;background:#05030f;overflow:hidden;color:#fff;font:14px/1.4 ui-monospace,Consolas,monospace;-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+body{display:grid;place-items:center;height:100dvh}
+@media (orientation:portrait) and (max-width:700px){body{place-items:start center;box-sizing:border-box;padding-top:70px}}
+canvas{display:block;image-rendering:pixelated;outline:none}
+#ld{position:fixed;inset:auto 20% 44%;height:14px;border:3px solid #fff;background:linear-gradient(90deg,#ff2d6a var(--p,0%),transparent 0);text-align:center}
+#touch,#tbar{position:fixed;inset:0;pointer-events:none;z-index:2;--u:clamp(54px,17vmin,84px)}
+#touch[hidden],#tbar[hidden],#touch.menu #pads,#touch.menu #zone,#touch.menu #stick{display:none}
+#zone{position:absolute;left:0;top:18%;bottom:0;width:46%;pointer-events:auto;touch-action:none}
+#stick{position:absolute;width:calc(var(--u)*1.9);height:calc(var(--u)*1.9);left:calc(env(safe-area-inset-left) + 16px);bottom:calc(env(safe-area-inset-bottom) + 14px);border-radius:50%;background:radial-gradient(#ffffff10 40%,#ffffff2e);border:3px solid #ffffff70;pointer-events:none}
+#stick::before,#stick::after{position:absolute;left:0;right:0;text-align:center;font:700 11px/1 ui-monospace,Consolas,monospace;color:#fff;opacity:.85;text-shadow:0 1px 3px #000}
+#stick::before{content:'▲ WILLY';top:7px}#stick::after{content:'▼ FRENO';bottom:7px}
+#stick.up::before{color:#8dff5a}#stick.dn::after{color:#ffb02a}
+#stick i{position:absolute;left:28%;top:28%;width:44%;height:44%;border-radius:50%;background:#ff2d6acc;border:3px solid #fff;box-sizing:border-box}
+#pads{position:absolute;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 10px);width:calc(var(--u)*3);height:calc(var(--u)*2.75);pointer-events:auto;touch-action:none}
+#pads b{position:absolute;display:grid;place-items:center;box-sizing:border-box;width:var(--u);height:var(--u);border-radius:50%;border:3px solid #fff;color:#fff;font:700 calc(var(--u)*.19)/1 ui-monospace,Consolas,monospace;opacity:.8;text-shadow:0 1px 2px #0008;pointer-events:none}
+#pads b.on{transform:scale(.9);opacity:1;filter:brightness(1.5)}
+#pads [data-k=j]{width:calc(var(--u)*1.3);height:calc(var(--u)*1.3);right:0;bottom:0;background:#1f9a3c}
+#pads [data-k=a]{right:calc(var(--u)*1.45);bottom:0;background:#e0183c}
+#pads [data-k=b]{right:calc(var(--u)*.1);bottom:calc(var(--u)*1.45);background:#1a6ae8}
+#pads [data-k=c]{right:calc(var(--u)*1.25);bottom:calc(var(--u)*1.12);background:#d89a10}
+#tbar button{position:absolute;top:calc(env(safe-area-inset-top) + 8px);min-width:44px;height:40px;padding:0 10px;border-radius:9px;border:2px solid #fff9;background:#0b0820b8;color:#fff;font:700 14px/1 ui-monospace,Consolas,monospace;pointer-events:auto;touch-action:manipulation}
+#bs{right:calc(env(safe-area-inset-right) + 10px)}#tbar #bf{right:calc(env(safe-area-inset-right) + 10px);top:auto;bottom:calc(env(safe-area-inset-bottom) + 34px)}#bk{left:calc(env(safe-area-inset-left) + 10px)}
+#tbar button[hidden]{display:none}
+@media (orientation:portrait) and (max-width:900px){#zone{top:52%}#pads{bottom:calc(env(safe-area-inset-bottom) + 6vh)}#stick{bottom:calc(env(safe-area-inset-bottom) + 8vh)}}
+</style>
+</head>
+<body>
+<div id="ld"></div>
+<canvas id="game" width="640" height="360" aria-label="Choca Viejas 2, juego arcade"></canvas>
+<div id="touch" class="menu" hidden><div id="zone"></div><div id="stick"><i></i></div><div id="pads"><b data-k="c">ÍTEM</b><b data-k="b">TURBO</b><b data-k="a">GOLPE</b><b data-k="j">SALTO</b></div></div>
+<div id="tbar" hidden><button id="bk" aria-label="Volver">‹ VOLVER</button><button id="bf" aria-label="Pantalla completa">⛶</button><button id="bs" aria-label="Pausa">II</button></div>
+<script>/*ASSETS*/</script>
+<script>
+/*CODE*/
+</script>
+</body>
+</html>
