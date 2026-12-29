@@ -39,38 +39,71 @@ for (let stage = 0; stage < 5; ++stage) {
   }
 }
 
-// No guardar capturas de movimientos que nunca se ejecutaron.
-for (const [id, ch, stage, condition, extra] of [
-  ['a1', 'pana', 0, 'r.y > 1.6 && r.vy < 2 && r.jmp', 0],
-  ['a2', 'rappi', 1, 'r.stat.reb >= 1', 3],
-  ['a3', 'yesi', 3, 'r.wT > 1.6', 0],
-  ['a4', 'james', 2, 'r.trick > 0 && r.trick < .7', 0],
-  ['a5', 'multa', 0, `g.tr.sets.some(q => {
-    const z = (q.z0 - 15 * g.t + g.tr.L) % g.tr.L;
-    return q.k === 'wall' && z > r.z && z - r.z < 60;
-  })`, 0],
-]) {
-  await race(ch, stage);
-  await until(`((r, g) => ${condition})(CV2.G.humans[0], CV2.G)`, 9000, id + ' ' + condition);
-  await step(extra);
-  await frame(id);
+// Las quince carreras anteriores usan bots y tráfico normal. Para comprobar
+// cada maniobra usamos las teclas del jugador y condiciones de inicio conocidas.
+// Así variar CV2_SEED no depende de que un bot elija hacer el truco de la foto.
+async function maneuver(ch, stage, taxiDistance = 0) {
+  await ev(`(() => {
+    const c = CV2;
+    Object.assign(c.RUN, {players: [{ch: '${ch}', dev: 'kb1'}], bots: [], mode: 'camp', stage: ${stage}});
+    c.jump(c.S.S_Race);
+    const g = c.G;
+    Object.assign(g, {state: 'run', time: 18, ladies: [], throwers: []});
+    Object.assign(g.tr, {rows: [], objs: []});
+    Object.assign(g.humans[0], {x: 0, z: 100, v: 62});
+    if (${taxiDistance}) g.tr.rows.push({s: 'taxi', x: 0, z0: 100 + ${taxiDistance}, sw: 0, big: false});
+  })()`);
+  await step(); // soltar las teclas del caso anterior
 }
+const rider = expression => `((r) => ${expression})(CV2.G.humans[0])`;
+await maneuver('pana', 0);
+await ev('CV2.KEY.Space = 1');
+await until(rider('r.y > 1.6 && r.vy < 2 && r.jmp'), 40, 'salto de Pana');
+await frame('a1');
+await ev('CV2.KEY.Space = 0');
+
+// El taxi se acerca a 15 m/s. A 59 m se alcanza durante la bajada del salto.
+await maneuver('rappi', 1, 59);
+await ev('CV2.KEY.Space = 1');
+await until(rider('r.stat.reb >= 1'), 65, 'rebote de Yonaiker sobre el taxi');
+assert.ok(await ev(rider('r.vy > 0 && !r.stat.slams && !CV2.G.cars[0].dead')), 'Rebote sin destruir el auto');
+await ev('CV2.KEY.Space = 0');
+await step(3);
+await frame('a2');
+
+await maneuver('yesi', 3);
+await ev(`(() => {
+  const c = CV2, r = c.G.humans[0];
+  for (let i = 0; i < 115 && r.wT <= 1.6; ++i) {
+    c.KEY.KeyW = r.pitch < .5;
+    c.step();
+  }
+  c.KEY.KeyW = 0;
+})()`);
+assert.ok(await ev(rider('r.wT > 1.6 && r.pitch > .12')), 'Willy de Yesi');
+await frame('a3');
+
+await maneuver('james', 2);
+await ev('CV2.KEY.Space = 1');
+await until(rider('r.y > 1'), 20, 'salto de James');
+await ev('CV2.KEYQ.KeyF = 1');
+await until(rider('r.trick > 0 && r.trick < .7 && r.y > 0'), 30, 'truco de James en el aire');
+await frame('a4');
+await ev('CV2.KEY.Space = 0');
+await until(rider('r.stat.trucos === 1 && !r.y && !r.stat.choques'), 60, 'aterrizaje del truco');
+
+await race('multa', 0);
+await until(`CV2.G.tr.sets.some(q => {
+  const g = CV2.G, z = (q.z0 - 15 * g.t + g.tr.L) % g.tr.L;
+  return q.k === 'wall' && z > g.humans[0].z && z - g.humans[0].z < 60;
+})`, 9000, 'pared de autos');
+await frame('a5');
 
 // El aplastón en el asfalto genera una onda. Sobre un auto lo destruye y
 // rebota. Separar los aterrizajes para que el tráfico no elija la aserción.
 for (const onCar of [false, true]) {
-  await ev(`(() => {
-    const c = CV2;
-    Object.assign(c.RUN, {players: [{ch: 'pana', dev: 'kb1'}], bots: [], mode: 'camp', stage: 4});
-    c.jump(c.S.S_Race);
-    const g = c.G;
-    Object.assign(g, {state: 'run', time: 18, ladies: [], throwers: []});
-    Object.assign(g.tr, {rows: [], objs: [], sets: []});
-    Object.assign(g.humans[0], {x: 0, z: 100, v: 62});
-    // El taxi se acerca a 15 m/s y llega al punto de caída en el cuadro 17.
-    if (${onCar}) g.tr.rows.push({s: 'taxi', x: 0, z0: 122, sw: 0, big: false});
-    c.KEY.Space = 1;
-  })()`);
+  await maneuver('pana', 4, onCar ? 23 : 0);
+  await ev('CV2.KEY.Space = 1');
   await until('CV2.G.humans[0].y > 2', 30, 'salto previo al aplastón');
   await ev('CV2.KEY.Space = 0; CV2.KEYQ.KeyS = 1');
   if (onCar) {
