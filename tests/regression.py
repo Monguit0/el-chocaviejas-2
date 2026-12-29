@@ -10,10 +10,11 @@ from playwright.async_api import async_playwright
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 RACERS = ("pana", "rappi", "james", "norma", "yesi", "multa")
-AUDIO_CASES = [(mode, ch) for mode in ("select", "special") for ch in RACERS] + [
+# 16 de Yonaiker, 7 por cada piloto restante, 2 comparaciones y 4 de pantalla dividida.
+GAME_CHECKS = 16 + 7 * (len(RACERS) - 1) + 2 + 4
+AUDIO_CASES = [(mode, ch) for mode in ("select", "special", "combo") for ch in RACERS] + [
     ("cancel", "james"),
     ("unconfirm", "james"),
-    ("combo", "rappi"),
 ]
 
 
@@ -56,8 +57,10 @@ async def run_page(browser, url, script, mode, ch=None):
             for event in result["events"]:
                 print(f"OK {event}", flush=True)
             errors.extend(result["failures"])
-            if len(result["events"]) + len(result["failures"]) != 21:
-                errors.append("Se esperaban 21 comprobaciones de 5 Estrellas")
+            count = len(result["events"]) + len(result["failures"])
+            print(f"Éxtasis {len(result['events'])}/{GAME_CHECKS}")
+            if count != GAME_CHECKS:
+                errors.append(f"Se esperaban {GAME_CHECKS} comprobaciones y se ejecutaron {count}")
     except Exception as exc:
         errors.append(f"{type(exc).__name__} {exc}")
     finally:

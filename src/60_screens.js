@@ -140,7 +140,7 @@ function startRace() { go(S_Race); }
 function layout(n) { if (n === 1) return [[0, 0, W, H]]; if (n === 2) return OPT.split ? [[0, 0, W, 180], [0, 180, W, 180]] : [[0, 0, 320, H], [320, 0, 320, H]]; return [[0, 0, 320, 180], [320, 0, 320, 180], [0, 180, 320, 180], [320, 180, 320, 180]].slice(0, n); }
 const S_Race = {
   enter() {
-    const inf = RUN.mode === 'inf', tut = RUN.mode === 'tut', def = tut ? { theme: 3, len: 24000, gap: 60, seed: 7, ladies: 0, twist: .25, hill: .3, tut: 1 } : inf ? { ...ENDLESS, seed: rint(1, 99999) } : TRACKS[RUN.stage]; newRace({ def, players: RUN.players, bots: inf || tut ? [] : RUN.bots, mode: RUN.mode }); if (!inf) G.rule = RUN.mode === 'vs' ? S_VsOpt.o.rule : 0; const L = layout(G.humans.length); G.views = G.humans.map((r, i) => new View(r, ...L[i])); G.humans.forEach((r, i) => { r.devs = RUN.players.length === 1 && RUN.players[i].dev.startsWith('kb') ? ['kb1', 'kb2'] : [RUN.players[i].dev]; if (RUN.players.length === 1 && touchOn) r.devs = ['touch', 'kb1', 'kb2', 'pad0']; else if (touchOn && RUN.players[i].dev === 'kb1') r.devs = ['kb1', 'touch']; }); this.pause = 0; this.end = 0; this.th = def.theme; for (const r of G.humans) for (const x of ['ride', 'jump', 'surf']) for (const c of ['#ff3fc0', '#28c8ff', '#ffd820', '#50f050', '#fff']) silSheet(chS(r.ch, x, r.col).img, c); SND.music(THEMES[def.theme].mus);
+    const inf = RUN.mode === 'inf', tut = RUN.mode === 'tut', def = tut ? { theme: 3, len: 24000, gap: 60, seed: 7, ladies: 0, twist: .25, hill: .3, tut: 1 } : inf ? { ...ENDLESS, seed: rint(1, 99999) } : TRACKS[RUN.stage]; newRace({ def, players: RUN.players, bots: inf || tut ? [] : RUN.bots, mode: RUN.mode }); if (!inf) G.rule = RUN.mode === 'vs' ? S_VsOpt.o.rule : 0; const L = layout(G.humans.length); G.views = G.humans.map((r, i) => new View(r, ...L[i])); G.humans.forEach((r, i) => { r.devs = RUN.players.length === 1 && RUN.players[i].dev.startsWith('kb') ? ['kb1', 'kb2'] : [RUN.players[i].dev]; if (RUN.players.length === 1 && touchOn) r.devs = ['touch', 'kb1', 'kb2', 'pad0']; else if (touchOn && RUN.players[i].dev === 'kb1') r.devs = ['kb1', 'touch']; }); this.pause = 0; this.end = 0; this.th = def.theme; for (const r of G.humans) for (const x of ['ride', 'jump', 'surf']) for (const c of SUPER_STYLE[r.ch].colors) silSheet(chS(r.ch, x, r.col).img, c); SND.music(THEMES[def.theme].mus);
   },
   hot() { return this.pause ? [0, 1, 2].map(i => [170, 168 + i * 34, 300, 34, () => { this.pi = i; press('a'); }]) : null; }, get strict() { return this.pause; },
   blur() { if (G && !this.end && !this.pause && !G.demo && FT > 1) { this.pause = 1; this.pi = 0; SND.engOff(); } },
@@ -151,10 +151,13 @@ const S_Race = {
     for (const v of G.views) {
       const before = v.superT;
       v.tick(DT);
-      if (v.r.ch === 'rappi' && before > 0) {
+      if (before > 0) {
         for (let i = 0; i < RATING_TIMES.length; i++) {
           const threshold = RATING_DURATION - RATING_TIMES[i] + 1e-9;
-          if (before > threshold && v.superT <= threshold) SND.ratingStar(i);
+          if (before > threshold && v.superT <= threshold) {
+            if (v.r.ch === 'rappi') SND.ratingStar(i);
+            else SND.superCue(v.r.ch, i);
+          }
         }
       }
     }

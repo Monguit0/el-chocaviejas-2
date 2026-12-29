@@ -1,6 +1,11 @@
 // El juego usa la clave interna «rappi» para conservar las partidas guardadas.
 () => {
   const c = CV2, s = c.SND, events = [], failures = [];
+  const frames = [10, 21, 32, 42, 53];
+  const titles = {
+    pana: 'BAFLE SÍSMICO', james: 'ENSALADA DU FRUTA', norma: 'CENTRO DE JUBILADAS',
+    yesi: 'WILLY INFERNAL', multa: 'OPERATIVO SORPRESA',
+  };
   const tip = '¡Y LA PROPINA, MI PANA!';
   const keys = ['kb1', 'kb2', 'pad0', 'pad1'];
   const check = (name, ok, detail) => {
@@ -10,6 +15,7 @@
 
   // Observar los disparos, el dibujo y el sintetizador sin reemplazar sus efectos.
   let frame, stars, bells, shots, bursts, trails, words, tips, viewIds, pizzaDraws, parts;
+  let banners, labels, cues, cue, particles, endings, starts, trailTicks;
   function observe(obj, name, log) {
     const original = obj[name];
     if (typeof original !== 'function') throw Error('Función ausente: ' + name);
@@ -25,11 +31,41 @@
   observe(window, 'drawPizzaPart', (_, q, o) => parts.push(o.pizzaFX));
   observe(window, 'fiveStarTrail', () => trails++);
   observe(window, 'cheeseBurst', o => bursts.push(o.str));
-  observe(window, 'bubble', (r, line) => { if (line === tip) tips.push(r.ext); });
-  observe(window, 'text', (_, str) => { if (str === tip) words++; });
+  observe(window, 'bubble', (r, line) => {
+    if (line === tip) tips.push(r.ext);
+    if (line && r.ch !== 'rappi') endings.push({ch: r.ch, ext: r.ext, line});
+  });
+  observe(window, 'text', (q, str) => {
+    if (str === tip) words++;
+    if (labels) labels.set(q, (labels.get(q) || '') + str);
+  });
+  observe(window, 'drawSuperBanner', v => banners.push(c.G.views.indexOf(v)));
+  observe(window, 'superBurst', r => starts.push(r.ch));
+  observe(window, 'superTrail', () => trailTicks++);
+  observe(window, 'drawTrailPart', (v, q, o) => {
+    if (o.owner === v.r.id) particles.push(o.trailFX);
+  });
 
+  // Acotar las marcas en pista al poder que las generó.
+  let marks;
+  for (const fn of ['bassWave', 'fruitStreak', 'paradeMark', 'citationTarget']) {
+    observe(window, fn, q => marks.push([fn, q]));
+  }
+  observe(window, 'powerBike', (v, q, r) => {
+    if (r.ch === 'yesi') marks.push(['yesi', q]);
+  });
   let bell;
-  observe(s, 'tone', hz => { if (bell) bell.tones.push(hz); });
+  observe(s, 'tone', (hz, duration, gain = .2) => {
+    if (bell) bell.tones.push(hz);
+    if (cue && hz > 0 && Number.isFinite(hz) && duration > 0 && gain > 0) cue.tones.push(hz);
+  });
+  const superCue = s.superCue;
+  s.superCue = function (ch, index) {
+    cue = {ch, index, frame, tones: []};
+    cues.push(cue);
+    try { return superCue.call(this, ch, index); }
+    finally { cue = null; }
+  };
   const rating = s.ratingStar;
   s.ratingStar = function (index) {
     bell = {index, frame, tones: []};
@@ -42,6 +78,7 @@
     Math.random = RNG(555); // Mismas trayectorias en cada ejecución de la prueba.
     frame = pizzaDraws = trails = words = 0;
     parts = []; stars = []; bells = []; shots = []; bursts = []; tips = []; viewIds = [];
+    marks = []; cues = []; starts = []; endings = []; trailTicks = 0;
     c.OPT.split = split;
     const players = chars.map((ch, i) => ({ch, dev: keys[i]}));
     Object.assign(c.RUN, {mode: 'camp', stage: 0, bots: [], players});
@@ -62,6 +99,9 @@
   function render() {
     stars = [];
     viewIds = [];
+    labels = new Map();
+    banners = [];
+    particles = [];
     c.draw();
     return stars.join('');
   }
@@ -74,7 +114,6 @@
       Math.abs(r.ext + 1 / 60 - 7) < 1e-6 && r.stat.extasis === 1 &&
       Math.abs(v.superT + 1 / 60 - 1.75) < 1e-6, [r.ext, v.superT]);
 
-    const frames = [10, 21, 32, 42, 53];
     const samples = [], expected = [];
     for (const [i, time] of frames.entries()) {
       until(time - 1);
@@ -160,16 +199,119 @@
       viewIds.join() === '1' && stars.join('') === '11111' && bells.length === 5 &&
       !race.views[0].superT, {viewIds, stars});
   }
-  for (const ch of ['pana', 'james', 'norma', 'yesi', 'multa']) {
-    const race = setup([ch]), v = race.views[0];
-    tick('KeyG');
-    const duration = v.superT + 1 / 60;
-    until(30);
+
+  // Comparar el texto efectivo de cada cámara. En formato angosto puede ir en dos líneas.
+  function visible(v, str) {
+    return (labels.get(v.g) || '').replace(/\s/g, '').includes(str.replace(/\s/g, ''));
+  }
+  // Medir el primer golpe mientras sigue activa la sacudida, con y sin efectos.
+  function firstBeat(views) {
+    let overlays = 0;
+    for (const {g} of views) {
+      observe(g, 'fillRect', () => { if (g.globalCompositeOperation === 'overlay') overlays++; });
+    }
+    until(frames[0]);
     render();
-    until(72);
-    check('Éxtasis original de ' + ch,
-      Math.abs(duration - 1.15) < 1e-6 && !v.superT && v.r.ext > 0 &&
-      !stars.length && !bells.length && !trails && !tips.length);
+    return {overlays, moving: views.some(v => v.sh.some(n => n !== 0))};
+  }
+  const phrases = new Set(), sounds = new Set();
+  for (const [ch, title] of Object.entries(titles)) {
+    c.OPT.flash = 1;
+    c.OPT.shake = 1;
+    const race = setup([ch]), v = race.views[0], r = v.r;
+    tick('KeyG');
+    const duration = v.superT + 1 / 60, power = r.ext + 1 / 60;
+    const fx = firstBeat(race.views);
+    until(62);
+    render();
+    const hasTitle = banners.join() === '0' && visible(v, title);
+    until(107);
+    render();
+    check('Éxtasis de ' + ch + ' con cartel propio',
+      Math.abs(duration - 1.75) < 1e-6 && Math.abs(power - 7) < 1e-6 &&
+      hasTitle && !v.superT && !banners.length && !visible(v, title) && r.ext > 0 &&
+      !stars.length && !bells.length && !trails && !tips.length && fx.overlays && fx.moving, fx);
+    check('Estela de ' + ch + ' después de salir el cartel',
+      starts.join() === ch && trailTicks > 0 && particles.includes(ch) &&
+      race.parts.some(p => p.trailFX === ch && p.owner === r.id), particles);
+
+    while (r.ext > 0 && frame < 560) tick();
+    render();
+    const line = r.bub, hasLine = line && r.bubT > 0 && visible(v, line);
+    const count = trailTicks;
+    until(frame + 115);
+    check('Cierre de ' + ch + ' una sola vez al quedar 0,8 s',
+      hasLine && line !== tip && endings.length === 1 && endings[0].line === line &&
+      Math.abs(endings[0].ext - .8) <= 1 / 60 + 1e-6 && !r.ext && !r.bubT &&
+      trailTicks === count && !race.parts.some(p => p.trailFX === ch), endings);
+    phrases.add(line);
+    check('Cinco sonidos de ' + ch + ' en los cuadros previstos',
+      cues.length === frames.length && cues.every((e, i) => e.ch === ch &&
+        e.index === i && e.frame === frames[i] && e.tones.length), cues);
+    sounds.add(JSON.stringify(cues.map(e => e.tones)));
+
+    // Mantener el efecto físico contra un rival, independiente del dibujo.
+    const duel = setup([ch, 'rappi']), [source, target] = duel.humans, hp = target.hp;
+    tick('KeyG');
+    const active = {
+      pana: source.wave > 0 && target.hp < hp && target.stun > 0,
+      james: shots.length === 3 && shots.every(p => p.by === source && p.bowl &&
+        (p.k === 'anana' || p.k === 'sandia')) && shots.some(p => p.v < source.v),
+      norma: duel.ladies.filter(l => l.tmp && l.mad === source).length === 5,
+      yesi: duel.drops.some(d => d.by === source && d.small && d.k === 'gomas'),
+      multa: target.multa > 1.8 && target.multa <= 1.9,
+    };
+    check('Habilidad de ' + ch + ' en pista', active[ch]);
+    const mark = {pana:'bassWave', james:'fruitStreak', norma:'paradeMark', yesi:'yesi', multa:'citationTarget'}[ch];
+    render();
+    const own = marks.some(([fn, q]) => fn === mark && q === duel.views[0].g);
+    if (ch === 'multa') {
+      target.multaBy = null; // La multa de un control vial no cuenta para la mira.
+      marks = [];
+      render();
+    }
+    check('Efecto del poder de ' + ch + ' en pista', own &&
+      (ch !== 'multa' || !marks.some(([fn]) => fn === mark)));
+
+    const single = setup([ch]), rider = single.humans[0];
+    const flames = new Set(AUX.exhaust[ch].map(f => f.img));
+    let exhaustDrawn = false;
+    observe(single.views[0].g, 'drawImage', img => { if (flames.has(img)) exhaustDrawn = true; });
+    rider.adr = 25;
+    tick('KeyG');
+    const normal = rider.turbo === 1.5 && rider.adr === 0;
+    until(32);
+    render();
+    until(95);
+    check('Turbo parcial de ' + ch + ' sin Éxtasis',
+      normal && exhaustDrawn && !rider.turbo && !rider.ext && !rider.stat.extasis &&
+      !banners.length && !cues.length && !bells.length);
+  }
+  check('Cinco remates distintos', phrases.size === 5, [...phrases]);
+  check('Cinco secuencias sonoras distintas', sounds.size === 5);
+
+  // Combinaciones con y sin Yonaiker. Las cámaras inactivas no reciben el corte.
+  c.OPT.flash = 0;
+  c.OPT.shake = 0;
+  for (const [chars, split, active] of [
+    [['james', 'norma'], 0, [1]],
+    [['multa', 'yesi'], 1, [0]],
+    [['pana', 'rappi', 'yesi'], 0, [0, 1, 2]],
+    [['multa', 'james', 'norma', 'yesi'], 0, [0, 1, 2, 3]],
+  ]) {
+    const race = setup(chars, split);
+    for (const i of active) c.startTurbo(race.humans[i]);
+    const fx = firstBeat(race.views);
+    until(62);
+    render();
+    const custom = active.filter(i => chars[i] !== 'rappi');
+    const pizza = active.filter(i => chars[i] === 'rappi');
+    const label = chars.length + 'J ' + (chars.length > 2 ? 'cuadrantes' : split ? 'horizontal' : 'vertical');
+    check('Carteles por cámara sin destellos ni sacudidas · ' + label,
+      !fx.overlays && !fx.moving &&
+      banners.join() === custom.join() && viewIds.join() === pizza.join() &&
+      custom.every(i => visible(race.views[i], titles[chars[i]])) &&
+      race.views.every((v, i) => (v.superT > 0) === active.includes(i)), {banners, viewIds, fx});
   }
   return {events, failures};
 }

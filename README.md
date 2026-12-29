@@ -36,9 +36,18 @@ También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble c
 
 Jugando solo, valen los dos teclados a la vez.
 
-### 5 Estrellas
+### Turbos de barrio
 
-Elegí a Yonaiker, llená la barra de adrenalina y tocá Turbo (G o X). Las cinco estrellas se encienden una a una y las pizzas buscan a los rivales de adelante. La pizza común se sigue usando con Ítem.
+Con un cuarto de barra, tocá Turbo para un pique de 1,5 segundos. Con la barra llena, el mismo botón activa **Éxtasis** durante 7 segundos. El cartel de cada piloto entra en cinco golpes de sonido y deja la pista a la vista.
+
+| Piloto | Poder | En pista |
+|---|---|---|
+| Pana | Bafle Sísmico | Los parlantes laten y un anillo de bajos sacude a los rivales cercanos. |
+| Yonaiker | 5 Estrellas | Se encienden las estrellas y las pizzas buscan a los rivales de adelante. La pizza común se sigue usando con Ítem. |
+| James | Ensalada Du Fruta | Lanza fruta hacia adelante y atrás entre gajos de sandía y ananás. |
+| Doña Norma | Centro de Jubiladas | Una estampida con signos de exclamación se cruza frente a los rivales. |
+| La Yesi | Willy Infernal | La rueda deja fuego turquesa y fucsia y suelta cubiertas en llamas. |
+| Sargento Multa | Operativo Sorpresa | Se prenden las balizas y una mira identifica a cada rival que multaste. |
 
 ## Para desarrollar
 
@@ -78,7 +87,7 @@ Si ya tenés un ejecutable de Chrome o Chromium, podés definir `CHROME_PATH` co
 |---|---|
 | `npm test` | Teclado, multitáctil, tutorial, 13 trucos, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
 | `npm run test:runner` | Un arranque correcto debe devolver 0. Una excepción, un error de consola o una espera vencida deben devolver 1. |
-| `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección, Éxtasis, estrellas, estela, pizzas y prioridad frente a los combos. |
+| `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección y prioridad frente a los combos. Verifica los carteles, sonidos, estelas, poderes y remates de Éxtasis, el turbo corto y la pantalla dividida. |
 | `node tools/touch.mjs` | Ejecuta sólo la prueba táctil. Los guiones de navegador en `tools/` aceptan una URL alternativa como primer argumento. |
 
 Las capturas quedan en `shots/`. Para reproducir otra secuencia de entradas, definí `CV2_SEED` con un número entero. La prueba de rendimiento controla que la carrera avance y los tiempos sean válidos. Para exigir un límite al percentil 95 del tiempo de lógica y dibujo, definí `CV2_P95_MS` en un equipo de referencia. Los FPS dependen del hardware.

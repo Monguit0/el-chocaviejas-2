@@ -18,9 +18,9 @@ const SND = {
   vol() { if (!this.ac) return; this.mg.gain.value = Math.pow(OPT.music / 10, 1.5) * .62; this.sg.gain.value = Math.pow(OPT.sfx / 10, 1.5) * .85; this.vg.gain.value = Math.pow(OPT.sfx / 10, 1.3) * 1.15; },
   play(k, v = 1, rate = 1, human) {
     const ac = this.ac; if (!ac) return; const t = ac.currentTime; const b = this.buf['s_' + k];
-    // Bajar golpes y choques sólo durante la presentación de 5 Estrellas.
-    if (SCR === S_Race && G && G.humans.some(r => r.ch === 'rappi' && r.ext > 5) &&
-        ['explosion', 'crash', 'punch', 'slap', 'splat', 'crowd', 'nearmiss'].includes(k)) v *= .35;
+    // Dar espacio a la presentación y la respuesta del piloto.
+    if (SCR === S_Race && G && G.humans.some(r => r.ext > (r.ch === 'rappi' ? 5 : 3.75)) &&
+        ['explosion', 'crash', 'punch', 'slap', 'splat', 'crowd', 'nearmiss', 'whistle', 'turbo', 'siren', 'trolley', 'poodle', 'stomp', 'foto', 'bell', 'screech'].includes(k)) v *= .35;
     if (!b) { this.syn(k, v, rate); return; } const now = performance.now(); this.lastS = this.lastS || {}; if (now - (this.lastS[k] || 0) < 45) return; this.lastS[k] = now;
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g);
     if (ac.createStereoPanner && human >= 0 && G && G.humans.length > 1) { const p = ac.createStereoPanner(); p.pan.value = human & 1 ? .45 : -.45; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start(t);
@@ -40,6 +40,35 @@ const SND = {
   },
   blip(n) { const sc = [0, 2, 4, 7, 9]; const i = Math.min(n, 24), m = 62 + Math.floor(i / 5) * 12 + sc[i % 5]; const f = 440 * Math.pow(2, (m - 69) / 12); this.tone(f, .07, .13); this.tone(f * 1.5, .09, .1, 'square', 0, .05); },
   coin(n) { const f = 1180 * Math.pow(2, (n % 8) / 12); this.tone(f, .04, .08); this.tone(f * 1.34, .11, .08, 'square', 0, .04); },
+  superCue(ch, i) {
+    // Cinco acentos de sonido sincronizados al cartel, incluso con el juego en cámara lenta.
+    const gain = 1 / Math.sqrt(Math.max(1, G.views.filter(v => v.superT > 0).length));
+    const tail = i === 4 ? 1.55 : 1;
+    switch (ch) {
+      case 'pana': // Golpe de cono y subgrave
+        this.tone(225 + 25 * i, .3 * tail, .44 * gain, 'sine', 46);
+        this.tone(560, .13, .22 * gain, 'triangle', 98);
+        this.tone(312 + i * 31, .17 * tail, .16 * gain, 'triangle', 108, .021);
+        break;
+      case 'james': // Salpicadura y gotita
+        this.tone(290 + i * 68, .135 * tail, .28 * gain, 'sine', 1430 + 115 * i);
+        this.tone(810, .09, .14 * gain, 'sine', 1840, .053);
+        break;
+      case 'norma': // Taconeo doble y silbato
+        this.tone(480, .062, .18 * gain, 'square', 132);
+        this.tone(330, .076, .22 * gain, 'triangle', 90, .067);
+        this.tone(1190 + 95 * i, .17 * tail, .115 * gain, 'sine', i === 4 ? 920 : 1600, .04);
+        break;
+      case 'yesi': // Motor en subida y chirrido de cubierta
+        this.tone(88 + i * 27, .25 * tail, .235 * gain, 'sawtooth', 290 + 66 * i);
+        this.tone(1850 - i * 87, .14, .105 * gain, 'triangle', 420, .035);
+        break;
+      case 'multa': // Barrido de sirena y cierre de radio
+        this.tone(i % 2 ? 960 : 640, .235 * tail, .18 * gain, 'triangle', i % 2 ? 640 : 960);
+        this.tone(1600, .055, .07 * gain, 'square', 1380, .071);
+        break;
+    }
+  },
   ratingStar(i) {
     // Una campanada y su armónico. La quinta deja una cola más larga.
     const hz = [780, 960, 1200, 1470, 1870][i];
@@ -51,11 +80,11 @@ const SND = {
     const ac = this.ac, b = this.buf['v_' + k]; if (!ac || !b) return false;
     const t = ac.currentTime;
     const announce = !rider && !/^v[0-9]+$/.test(k);
-    // Reservar la pausa entre «Éxtasis» y «Cinco estrellas». Los anuncios
+    // Reservar la pausa entre «Éxtasis» y la respuesta del piloto. Los anuncios
     // importantes (meta, cuenta regresiva u otro súper) mantienen prioridad.
     const q = this.pending;
     if (!rider && pr < 2 && q && q.screen === SCR && q.race === G && t < q.until &&
-        q.event === 'special' && q.r.ch === 'rappi') return false;
+        q.event === 'special') return false;
     const preempt = announce && this.riderSpeaking && this.vp < 2;
     if (t < this.vEnd && (rider || (!preempt && (pr < this.vp || (pr === this.vp && pr < 2))))) return false;
     if (this.riderSpeaking && t < this.vEnd) this.stopRider();
@@ -138,7 +167,7 @@ const SND = {
       this.pending = null; return;
     }
     if (t < q.at || t < this.vEnd + .06) return;
-    const linePriority = event === 'special' && r.ch === 'rappi' ? 2 : 0;
+    const linePriority = event === 'special' ? 2 : 0;
     if (this.voice(r.ch + q.id, linePriority, true)) {
       this.lastLine[q.key] = q.id; this.nextTaunt = this.vEnd + 3;
     }
@@ -159,8 +188,8 @@ const SND = {
     if (!e) { e = this.eng[i] = { o: ac.createOscillator(), o2: ac.createOscillator(), f: ac.createBiquadFilter(), g: ac.createGain(), n: ac.createBufferSource(), nf: ac.createBiquadFilter(), ng: ac.createGain() }; e.o.type = 'sawtooth'; e.o2.type = 'square'; e.f.type = 'lowpass'; e.f.Q.value = 3; e.g.gain.value = 0; e.o.connect(e.f); e.o2.connect(e.f); e.f.connect(e.g); e.n.buffer = this.noise; e.n.loop = true; e.nf.type = 'bandpass'; e.nf.Q.value = .8; e.ng.gain.value = 0; e.n.connect(e.nf); e.nf.connect(e.ng); e.ng.connect(e.g); e.g.connect(this.sg); e.o.start(); e.o2.start(); e.n.start(); }
     const t = ac.currentTime, v = r.v, bici = r.C.bici, gear = v < 16 ? 0 : v < 30 ? 1 : v < 45 ? 2 : v < 62 ? 3 : 4, lo = [0, 14, 27, 42, 58][gear], hi = [18, 32, 47, 64, 100][gear]; let rpm = G.state === 'cd' ? .15 + (r.rev || 0) * .9 : .35 + clamp((v - lo) / (hi - lo), 0, 1) * .65; if (r.y > .1) rpm = 1.1; if (r.turbo > 0 || r.ext > 0) rpm += .22;
     const base = { norma: 52, multa: 46, pana: 74, rappi: 84, yesi: 88, james: 30 }[r.ch]; const f = base * (1 + rpm * 2.3); e.o.frequency.setTargetAtTime(f * (1 + Math.random() * .015), t, .03); e.o2.frequency.setTargetAtTime(f * (bici ? 6 : .5), t, .03); e.f.frequency.setTargetAtTime(bici ? 900 : 300 + rpm * 1500, t, .05); e.nf.frequency.setTargetAtTime(500 + v * 26, t, .1);
-    // El motor baja mientras suenan las cinco campanadas y la respuesta.
-    const motor = r.ch === 'rappi' && r.ext > 0 ? (r.ext > 5 ? .19 : .62) : 1;
+    // El motor baja durante la entrada del poder y la respuesta.
+    const motor = r.ext > 0 ? (r.ext > (r.ch === 'rappi' ? 5 : 3.75) ? .19 : .62) : 1;
     const k = motor / Math.max(1, G.humans.length * .7); e.ng.gain.setTargetAtTime(clamp(v / 90, 0, 1) * (bici ? 1.1 : .5), t, .1); e.g.gain.setTargetAtTime(r.st === 'crash' || r.out ? 0 : (bici ? .035 : .085) * k * (G.state === 'cd' ? .7 : 1), t, .04);
   },
   engOff() { for (let i = 0; i < 4; i++) this.engine(i, null); }

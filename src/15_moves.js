@@ -14,7 +14,7 @@ const BUB = {
   norma: ['¡CORRETE, NENE!', '¡A DORMIR!', '¡MALEDUCADO!'], yesi: ['¡CHAU, GIL!', '¡COMÉ POLVO!', '¿TE DORMISTE?'], multa: ['¡CIRCULE!', '¡INFRACCIÓN!', '¡DOCUMENTOS!']
 };
 function bubble(r, s) {
-  if (!s && r.ch === 'rappi' && (r.ext > 5 || r.bubT > 0 && (r.bub === TIP_LINE || r.ext > 0))) return;
+  if (!s && (r.ext > 5 || r.bubT > 0 && (r.bub === SUPER_STYLE[r.ch].line || r.ext > 0))) return;
   r.bub = s || pick(BUB[r.ch]); r.bubT = 1.6; r.panT = .75;
 }
 

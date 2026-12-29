@@ -132,9 +132,18 @@ function useItem(r) {
   else if (k === 'gomas') { for (let i = -1; i < 2; i++) G.drops.push({ k, z: r.z - 3, x: clamp(r.x + i * 1.7, -6, 6), by: r, t: 0 }); sfx('explosion', r, .4, 1.5); say(r, '¡PIQUETE!', 'fire'); }
   else if (k === 'verdura') { for (const o of ahead(r, 9)) stampede(o.z + 55 + rnd(12), 6, r); say(r, '¡ESTAMPIDA!', 'pink'); sfx('whistle', r); }
 }
-function stampede(z, n, by) { for (let i = 0; i < n; i++) { const l = mkLady(z + rnd(-5, 5), rnd(-9, 9), pick(LADY)); l.sp = rnd(3.5, 6.5); l.mad = by; l.tmp = 1; G.ladies.push(l); } }
+function stampede(z, n, by, parade = false) { for (let i = 0; i < n; i++) { const l = mkLady(z + rnd(-5, 5), rnd(-9, 9), pick(LADY)); l.sp = rnd(3.5, 6.5); l.mad = by; l.parade = parade; l.tmp = 1; G.ladies.push(l); } }
 // Se conserva la clave rappi para las partidas guardadas y las hojas de sprites.
 const TIP_LINE = '¡Y LA PROPINA, MI PANA!';
+// La barra, la estela y el globo final comparten los colores del poder.
+const SUPER_STYLE = {
+  pana:  { colors: ['#a842ff','#caff37','#fff','#932aff'], bar: ['#edffbb','#caff37','#952cf0'], text:'green', glow:'gp', pitch:.80, line:'¡Y ESO QUE ESTABA EN UNO!' },
+  rappi: { colors: ['#ffd820','#fff','#ffd820','#ffd820'], bar: ['#fff8cd','#ffab16','#eb700b'], text:'pink', glow:'gy', pitch:1, line:TIP_LINE },
+  james: { colors: ['#ffbf13','#96f726','#fff','#ff6a21'], bar: ['#fffac1','#ffb617','#93ed23'], text:'gold', glow:'gy', pitch:1.20, line:'¡CON PULPA Y TODO!' },
+  norma: { colors: ['#ff51ac','#ffc6e5','#fff','#d92374'], bar: ['#ffe7f4','#ff62ad','#d92374'], text:'pink', glow:'gp', pitch:.88, line:'¡AL BINGO, CHICAS!' },
+  yesi:  { colors: ['#26ffef','#ff198b','#fff','#0cedff'], bar: ['#ccfffa','#22ffec','#f81990'], text:'ice', glow:'gc', pitch:1.15, line:'¡LA DE ADELANTE NI LA USO!' },
+  multa: { colors: ['#389cff','#ff274a','#fff','#2554ff'], bar: ['#e0f6ff','#49aaff','#e62047'], text:'ice', glow:'gc', pitch:.94, line:'¡FIRME ACÁ ABAJITO!' }
+};
 const RATING_TIMES = [.16, .34, .52, .70, .88];
 const RATING_DURATION = 1.75;
 const isFiveStarPizza = s => s.k === 'pizza' && s.str === 1 && s.by?.ch === 'rappi';
@@ -142,19 +151,21 @@ const isFiveStarPizza = s => s.k === 'pizza' && s.str === 1 && s.by?.ch === 'rap
 function startTurbo(r) {
   if (r.stun > 0) return;
   if (r.adr >= 100) {
-    r.ext = 7; r.adr = 100; r.inv = .2; r.stat.extasis++; r.spT = 0; r.hp = r.C.hp; r.alc *= .3; score(r, 1000); sfx('extasis', r, r.ch === 'rappi' ? .32 : 1); shake(r, .8); const v = view(r); if (v) { v.superT = r.ch === 'rappi' ? RATING_DURATION : 1.15; vo('extasis', r, 2); SND.rider(r, 'special'); if (G.humans.length === 1) G.slowT = .75; } hitstop(r, 0); SND.ext(1);
-    for (let i = 0; i < 16; i++) part({ z: r.z, x: r.x, y: 1, vx: Math.cos(i / 16 * TAU) * 12, vy: Math.sin(i / 16 * TAU) * 12, vz: r.v, life: .5, size: .25, ...(r.ch === 'rappi' ? { pizzaFX: 'star', vr: (i % 2 ? 1 : -1) * 5 } : { dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a']) }) });
-  } else if (r.adr >= 25 && r.turbo <= .2 && r.ext <= 0) { r.adr -= 25; r.turbo = 1.5; sfx('turbo', r, .9, rnd(.95, 1.1)); shake(r, .3); for (let i = 0; i < 4; i++) dust(r); }
+    r.ext = 7; r.adr = 100; r.inv = .2; r.stat.extasis++; r.spT = 0; r.hp = r.C.hp; r.alc *= .3; score(r, 1000); sfx('extasis', r, .32); shake(r, .8); const v = view(r); if (v) { v.superT = RATING_DURATION; vo('extasis', r, 2); SND.rider(r, 'special'); if (G.humans.length === 1) G.slowT = .75; } hitstop(r, 0); SND.ext(1);
+    if (r.ch === 'rappi') {
+      for (let i = 0; i < 16; i++) part({ z: r.z, x: r.x, y: 1, vx: Math.cos(i / 16 * TAU) * 12, vy: Math.sin(i / 16 * TAU) * 12, vz: r.v, life: .5, size: .25, pizzaFX: 'star', vr: (i % 2 ? 1 : -1) * 5 });
+    } else superBurst(r);
+  } else if (r.adr >= 25 && r.turbo <= .2 && r.ext <= 0) { r.adr -= 25; r.turbo = 1.5; sfx('turbo', r, .9, SUPER_STYLE[r.ch].pitch * rnd(.95, 1.1)); shake(r, .3); for (let i = 0; i < 4; i++) dust(r); }
   else if (r.human >= 0 && r.ext <= 0 && r.turbo <= 0) { SND.play('no', .5); const v = view(r); v && (v.noT = .4); }
 }
 function special(r) { // pulso de la habilidad durante el éxtasis
   const c = r.ch;
   if (c === 'pana') { r.wave = 1; sfx('explosion', r, .8, .6); shake(r, .5); for (const o of G.rs) if (o !== r && Math.abs(o.z - r.z) < 38 && o.st !== 'crash' && o.ext <= 0) { o.v *= .6; o.vx += sgn(o.x - r.x) * 12; o.stun = .5; hitFx(o.z, o.x, 1.4, 1, 3, o.v); hurt(o, 22, r); score(r, 400, '¡BAFLAZO!', 'pink'); } for (const l of G.ladies) if (l.st !== 'fly' && l.z > r.z && l.z - r.z < 30) hitLady(r, l); return 2.2; }
   if (c === 'rappi') { const t = ahead(r); shot({ k: 'pizza', by: r, z: r.z + 2, x: r.x + rnd(-1, 1), v: r.v + 60, tg: t, str: 1 }); sfx('nearmiss', r, .62, 1.4); return .55; }
-  if (c === 'james') { for (const s of [-1, 1]) shot({ k: pick(['sandia', 'anana']), by: r, z: r.z + 2, x: r.x + s, v: r.v + 36, vx: s * rnd(0, 6), y: .5, bowl: 1, life: 3 }); shot({ k: 'anana', by: r, z: r.z - 2, x: r.x + rnd(-2, 2), v: r.v * .35, bowl: 1, y: .5, life: 3 }); sfx('splat', r, .6, 1.3); return .7; }
-  if (c === 'norma') { for (const o of ahead(r, 9).slice(0, 3)) stampede(o.z + 60, 5, r); sfx('whistle', r, .7); return 3; }
+  if (c === 'james') { for (const s of [-1, 1]) shot({ k: pick(['sandia', 'anana']), by: r, z: r.z + 2, x: r.x + s, v: r.v + 36, vx: s * rnd(0, 6), y: .5, bowl: 1, fruitFX: 1, life: 3 }); shot({ k: 'anana', by: r, z: r.z - 2, x: r.x + rnd(-2, 2), v: r.v * .35, bowl: 1, fruitFX: 1, y: .5, life: 3 }); sfx('splat', r, .6, 1.3); return .7; }
+  if (c === 'norma') { for (const o of ahead(r, 9).slice(0, 3)) stampede(o.z + 60, 5, r, true); sfx('whistle', r, .7); return 3; }
   if (c === 'yesi') { G.drops.push({ k: 'gomas', z: r.z - 3, x: r.x, by: r, t: 0, small: 1, life: 6 }); sfx('turbo', r, .3, 1.4); return .45; }
-  if (c === 'multa') { sfx('siren', r, .7); let n = 0; for (const o of ahead(r, 9)) if (o.ext <= 0 && o.z - r.z < 400) { o.multa = 1.9; n++; pop(o, '¡MULTA!', 'red'); } if (n) score(r, 300 * n, 'MULTADOS x' + n, 'ice'); return 3; }
+  if (c === 'multa') { sfx('siren', r, .7); let n = 0; for (const o of ahead(r, 9)) if (o.ext <= 0 && o.z - r.z < 400) { o.multa = 1.9; o.multaBy = r.id; n++; pop(o, '¡MULTA!', 'red'); } if (n) score(r, 300 * n, 'MULTADOS x' + n, 'ice'); return 3; }
   return 9;
 }
 
@@ -255,12 +266,11 @@ function stepRacer(r) {
     const before = r.ext;
     r.ext -= DT; r.adr = r.ext / 7 * 100; r.spT -= DT;
     if (r.spT <= 0) r.spT = special(r);
-    if (r.ch === 'rappi') {
-      fiveStarTrail(r);
-      if (before > .80 && r.ext <= .80) bubble(r, TIP_LINE);
-    }
+    if (r.ch === 'rappi') fiveStarTrail(r);
+    else superTrail(r);
+    if (before > .80 && r.ext <= .80) bubble(r, SUPER_STYLE[r.ch].line);
     if (r.ext <= 0) { r.ext = 0; r.adr = 10; r.inv = Math.max(r.inv, .8); if (r.human >= 0 && !R.humans.some(h => h.ext > 0)) SND.ext(0); }
-    if (r.ch !== 'rappi' && rnd() < .7) part({ z: r.z - .5, x: r.x + rnd(-.4, .4), y: rnd(.3, 1.8), vz: r.v * .7, vy: rnd(0, 2), life: .35, dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a', '#7aff6a']), size: rnd(.08, .2) }); }
+  }
   r.z = Math.min(r.z + r.v * DT, tr.L - 90);
   if (r.done) return;
   // --- colisiones con tráfico
@@ -305,7 +315,7 @@ function stepRacer(r) {
   // --- metas y controles
   for (const g of tr.gates) if (r.z >= g.z && !(r.gt || (r.gt = new Set())).has(g)) {
     r.gt.add(g);
-    if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.v *= .5; r.score = Math.max(0, r.score - 1500); r.combo = 0; r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
+    if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.multaBy = null; r.v *= .5; r.score = Math.max(0, r.score - 1500); r.combo = 0; r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
     if (g.kind === 'record') { say(r, '¡NUEVO RÉCORD!', 'pink', 1); vo('record', r, 1); sfx('crowd', r); adren(r, 30); score(r, 3000); }
     if (g.kind === 'stage') { r.lives = Math.min(5, r.lives + 1); say(r, '¡NUEVO BARRIO! +1 VIDA', 'gold', 1); vo('nuevo', r); sfx('crowd', r); score(r, 5000); }
     if (g.kind === 'finish') { r.done = R.time; r.finPlace = r.place; R.fin++; if (r.human >= 0) { r.ext = 0; SND.ext(0); r.stop = 1; score(r, [10000, 7000, 5000, 3500, 2500, 1500, 1000, 500][r.place - 1] || 300); say(r, r.place === 1 ? '¡¡GANASTE!!' : r.place + '° PUESTO', r.place === 1 ? 'gold' : r.place < 5 ? 'ice' : 'red', 1); if (r.place === 1 || r.place > 3) vo(r.place === 1 ? 'gana' : 'perdiste', r, 2); else SND.voice(r.ch + '2', 0, true); sfx('crowd', r); if (R.humans.length === 1) R.slowT = 1.2; } }
