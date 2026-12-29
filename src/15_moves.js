@@ -79,5 +79,7 @@ function stepWheelie(r, I) {
     if (s && r.wT > s[0]) { r.wP = (r.wP || 0) + 1; score(r, 800 * s[4], s[1], s[3]); combo(r, s[4]); if (s[4] > 1) say(r, s[1], s[3], s[4] > 2); vo(s[2], r, 1); }
     if (rnd() < .35) spark(r, 1, 0, '#ffb04a'); if (r.pitch > .84 && hum && (R.t * 9 | 0) !== r.wb) { r.wb = R.t * 9 | 0; if (r.wb & 1) SND.play('tick', 1); }
     if (r.pitch > 1.02) { if (hum && r.ext <= 0 && OPT.diff > 0) { say(r, '¡TE FUISTE DE ESPALDA!', 'red'); crash(r, 'willy'); return true; } r.pitch = .97; r.pv = Math.min(r.pv, 0); }
-  } else { if (r.wT > 1.5) { pop(r, 'WILLY DE ' + r.wT.toFixed(1) + ' S', 'gold'); sfx('punch', r, .3, .9); } r.wT = 0; r.wP = 0; }
+  } else {
+    if (r.ch === 'yesi' && r.wT >= .55 && !air && !r.done) SND.rider(r, 'willy');
+    if (r.wT > 1.5) { pop(r, 'WILLY DE ' + r.wT.toFixed(1) + ' S', 'gold'); sfx('punch', r, .3, .9); } r.wT = 0; r.wP = 0; }
 }

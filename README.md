@@ -6,7 +6,7 @@ Carrera de combate **a contramano**, estilo arcade de los 90, en pixel art y pse
 
 ## ▶ [JUGAR AHORA](https://monguit0.github.io/el-chocaviejas-2/)
 
-También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble clic: es un solo archivo de menos de 10 MB y funciona sin internet.
+También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble clic: es un solo archivo de unos 10 MB y funciona sin internet.
 
 | | |
 |---|---|

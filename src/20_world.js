@@ -78,7 +78,7 @@ function crash(r, why, from) {
   if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); r.combo = 0; r.adr = Math.max(0, r.adr - 18);
   if (from && from !== r) { r.venge = from; if (from.venge === r) { from.venge = null; score(from, 5000, '¡VENGANZA!', 'red'); vo('venganza', from, 1); from.stat.veng = 1; }
     from.stat.ko++; score(from, 2500, '¡KO A ' + r.name + '!', 'fire'); adren(from, 25); combo(from, 3); if (from.human >= 0) say(from, '¡KO!', 'fire', 1); }
-  if (r.human >= 0) { SND.duck(.9); setTimeout(() => vo(r.ch + '3', r), 350); const v = view(r); v && (v.crashT = 1); }
+  if (r.human >= 0) { SND.duck(.9); SND.rider(r, 'crash'); const v = view(r); v && (v.crashT = 1); }
   if (G.mode === 'inf') { r.lives--; if (r.lives <= 0) { r.dur = 2.4; } }
 }
 function hurt(r, dmg, from) { if (r.inv > 0 || r.st === 'crash' || r.ext > 0 || r.done) return false; r.hp -= dmg; r.flash = .15; r.hurtT = 1.2; if (r.hp <= 0) { r.hp = r.C.hp; crash(r, 'ko', from); return true; } return false; }
@@ -97,7 +97,7 @@ function doAtk(r) {
     if (o === r || o.st === 'crash' || o.inv > 0 || Math.abs(o.z - r.z) > 3.3 || Math.abs(o.y - r.y) > 1.6) continue; const dx = (o.x - r.x) * s; if (dx < -.4 || dx > 2.7) continue;
     r.atkHit = 1; const d = 26 * r.C.pow * (r.atkK ? 1.15 : 1); o.vx += s * (11 + 4 * r.C.pow); o.stun = .32; o.v *= .9; o.inv = Math.max(o.inv, .05); hitFx(o.z, (o.x + r.x) / 2 + s * .3, 1.35, r.atkK ? 0 : 2, 2.8, r.v); sfx('punch', r, 1, rnd(.9, 1.15)); sfx('punch', o, 1);
     shake(r, .32); shake(o, .55); hitstop(r, .07); score(r, 300, r.atkK ? '¡PATADÓN!' : '¡SOPAPO!', 'fire'); combo(r); adren(r, 10); o.lastA = r; o.lastT = 3; pop(o, '¡AUCH!', 'red'); const dead = hurt(o, d, r); if (!dead && o.item && rnd() < .5 && !r.item) { r.item = o.item; r.n = o.n; o.item = null; pop(r, '¡LE AFANASTE EL ÍTEM!', 'green'); }
-    if (r.human >= 0 && rnd() < .28) vo(r.ch + (r.ch === 'james' || r.ch === 'pana' ? '1' : '2'), r); return;
+    SND.rider(r, 'hit'); return;
   }
   for (const l of G.ladies) if (l.st !== 'fly' && l.st !== 'sit' && Math.abs(l.z - r.z) < 3.2) { const dx = (l.x - r.x) * s; if (dx > -.4 && dx < 2.5) { hitLady(r, l, 1); } }
 }
@@ -136,7 +136,7 @@ function stampede(z, n, by) { for (let i = 0; i < n; i++) { const l = mkLady(z +
 function startTurbo(r) {
   if (r.stun > 0) return;
   if (r.adr >= 100) {
-    r.ext = 7; r.adr = 100; r.inv = .2; r.stat.extasis++; r.spT = 0; r.hp = r.C.hp; r.alc *= .3; score(r, 1000); sfx('extasis', r); shake(r, .8); const v = view(r); if (v) { v.superT = 1.15; vo('extasis', r, 2); if (G.humans.length === 1) G.slowT = .75; } hitstop(r, 0); SND.ext(1);
+    r.ext = 7; r.adr = 100; r.inv = .2; r.stat.extasis++; r.spT = 0; r.hp = r.C.hp; r.alc *= .3; score(r, 1000); sfx('extasis', r); shake(r, .8); const v = view(r); if (v) { v.superT = 1.15; vo('extasis', r, 2); SND.rider(r, 'special'); if (G.humans.length === 1) G.slowT = .75; } hitstop(r, 0); SND.ext(1);
     for (let i = 0; i < 16; i++) part({ z: r.z, x: r.x, y: 1, vx: Math.cos(i / 16 * TAU) * 12, vy: Math.sin(i / 16 * TAU) * 12, vz: r.v, life: .5, dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a']), size: .25 });
   } else if (r.adr >= 25 && r.turbo <= .2 && r.ext <= 0) { r.adr -= 25; r.turbo = 1.5; sfx('turbo', r, .9, rnd(.95, 1.1)); shake(r, .3); for (let i = 0; i < 4; i++) dust(r); }
   else if (r.human >= 0 && r.ext <= 0 && r.turbo <= 0) { SND.play('no', .5); const v = view(r); v && (v.noT = .4); }
@@ -206,7 +206,7 @@ function stepRace() {
   stepLadies(); stepShots(); if (R.mode === 'tut') stepTut(); else stepMissions();
   for (let i = R.parts.length - 1; i >= 0; i--) { const p = R.parts[i]; p.t += DT; if (p.t >= p.life) { R.parts[i] = R.parts[R.parts.length - 1]; R.parts.pop(); continue; } p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.vy -= p.g * DT; p.rot += p.vr * DT; if (p.g && p.y < .1) { p.y = .1; p.vy *= -.45; p.vx *= .6; p.vz *= .7; } }
   // posiciones
-  if (R.mode !== 'inf') { const rk = [...R.rs].sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.z - a.z); rk.forEach((r, i) => { const p = i + 1; if (R.time > 3 && p < r.place && r.human >= 0 && !r.done) { const o = R.rank[p - 1]; const ps = rk[i + 1]; pop(r, 'PASASTE A ' + (ps || r).name, 'green'); adren(r, 6); if (ps && Math.abs(ps.z - r.z) < 15 && r.y < .1 && r.atk <= 0) bubble(r); if (p === 1) { say(r, '¡PRIMERO!', 'gold', 1); vo('primero', r); } } if (R.time > 3 && p < r.place && r.human < 0 && !r.done && rk[i + 1] && rk[i + 1].human >= 0 && Math.abs(rk[i + 1].z - r.z) < 15 && !(r.bubT > 0)) { bubble(r); sfx('nearmiss', rk[i + 1], .6); } r.place = p; }); R.rank = rk; }
+  if (R.mode !== 'inf') { const rk = [...R.rs].sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.z - a.z); rk.forEach((r, i) => { const p = i + 1; if (R.time > 3 && p < r.place && r.human >= 0 && !r.done) { const o = R.rank[p - 1]; const ps = rk[i + 1]; pop(r, 'PASASTE A ' + (ps || r).name, 'green'); adren(r, 6); if (ps && Math.abs(ps.z - r.z) < 15 && r.y < .1 && r.atk <= 0) { bubble(r); if (p > 1) SND.rider(r, r.ch === 'multa' && ps.pitch > .3 ? 'willy' : 'pass'); } if (p === 1) { say(r, '¡PRIMERO!', 'gold', 1); vo('primero', r); } } if (R.time > 3 && p < r.place && r.human < 0 && !r.done && rk[i + 1] && rk[i + 1].human >= 0 && Math.abs(rk[i + 1].z - r.z) < 15 && !(r.bubT > 0)) { bubble(r); sfx('nearmiss', rk[i + 1], .6); } r.place = p; }); R.rank = rk; }
 }
 
 function stepRacer(r) {
@@ -293,7 +293,7 @@ function stepRacer(r) {
     if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.v *= .5; r.score = Math.max(0, r.score - 1500); r.combo = 0; r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
     if (g.kind === 'record') { say(r, '¡NUEVO RÉCORD!', 'pink', 1); vo('record', r, 1); sfx('crowd', r); adren(r, 30); score(r, 3000); }
     if (g.kind === 'stage') { r.lives = Math.min(5, r.lives + 1); say(r, '¡NUEVO BARRIO! +1 VIDA', 'gold', 1); vo('nuevo', r); sfx('crowd', r); score(r, 5000); }
-    if (g.kind === 'finish') { r.done = R.time; r.finPlace = r.place; R.fin++; if (r.human >= 0) { r.ext = 0; SND.ext(0); r.stop = 1; score(r, [10000, 7000, 5000, 3500, 2500, 1500, 1000, 500][r.place - 1] || 300); say(r, r.place === 1 ? '¡¡GANASTE!!' : r.place + '° PUESTO', r.place === 1 ? 'gold' : r.place < 5 ? 'ice' : 'red', 1); vo(r.place === 1 ? 'gana' : r.place > 3 ? 'perdiste' : r.ch + '2', r, 2); sfx('crowd', r); if (R.humans.length === 1) R.slowT = 1.2; } }
+    if (g.kind === 'finish') { r.done = R.time; r.finPlace = r.place; R.fin++; if (r.human >= 0) { r.ext = 0; SND.ext(0); r.stop = 1; score(r, [10000, 7000, 5000, 3500, 2500, 1500, 1000, 500][r.place - 1] || 300); say(r, r.place === 1 ? '¡¡GANASTE!!' : r.place + '° PUESTO', r.place === 1 ? 'gold' : r.place < 5 ? 'ice' : 'red', 1); if (r.place === 1 || r.place > 3) vo(r.place === 1 ? 'gana' : 'perdiste', r, 2); else SND.voice(r.ch + '2', 0, true); sfx('crowd', r); if (R.humans.length === 1) R.slowT = 1.2; } }
   }
   if (r.human >= 0 && !inf && R.mode !== 'tut') { const left = R.tr.len - r.z; if (left < 700 && !r.lf) { r.lf = 1; say(r, '¡ÚLTIMO TRAMO!', 'fire', 1); vo('ultima', r, 1); } }
   if (r.human >= 0 && tr.sets) for (const q of tr.sets) { const z = mod(q.z0 - CARV * R.t, tr.L), d = z - r.z; if (d > 70 && d < 215 && !(q['w' + r.id] > R.t)) { q['w' + r.id] = R.t + 25; say(r, q.k === 'wall' ? '¡PARED! ¡SALTÁ!' : '¡CARAVANA! ¡REBOTÁ!', q.k === 'wall' ? 'red' : 'green'); vo(q.k === 'wall' ? 'salta' : 'rebote', r, 1); } }

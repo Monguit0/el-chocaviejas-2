@@ -37,9 +37,95 @@ const SND = {
   },
   blip(n) { const sc = [0, 2, 4, 7, 9]; const i = Math.min(n, 24), m = 62 + Math.floor(i / 5) * 12 + sc[i % 5]; const f = 440 * Math.pow(2, (m - 69) / 12); this.tone(f, .07, .13); this.tone(f * 1.5, .09, .1, 'square', 0, .05); },
   coin(n) { const f = 1180 * Math.pow(2, (n % 8) / 12); this.tone(f, .04, .08); this.tone(f * 1.34, .11, .08, 'square', 0, .04); },
-  voice(k, pr = 0) {
-    const ac = this.ac, b = this.buf['v_' + k]; if (!ac || !b) return; const t = ac.currentTime; if (t < this.vEnd && pr < this.vp + (pr === 2 ? 0 : 0)) return; if (t < this.vEnd && pr === this.vp && pr < 2) return;
-    if (this.vs) try { this.vs.stop(); } catch { } const s = ac.createBufferSource(); s.buffer = b; s.connect(this.vg); s.start(t); this.vs = s; this.vp = pr; this.vEnd = t + b.duration; this.md.gain.cancelScheduledValues(t); this.md.gain.setTargetAtTime(.5, t, .03); this.md.gain.setTargetAtTime(1, t + b.duration * .9, .15);
+  // Un único canal. Un corredor nunca interrumpe un anuncio.
+  voice(k, pr = 0, rider = false) {
+    const ac = this.ac, b = this.buf['v_' + k]; if (!ac || !b) return false;
+    const t = ac.currentTime;
+    const announce = !rider && !/^v[0-9]+$/.test(k);
+    const preempt = announce && this.riderSpeaking;
+    if (t < this.vEnd && (rider || (!preempt && (pr < this.vp || (pr === this.vp && pr < 2))))) return false;
+    if (this.riderSpeaking && t < this.vEnd) this.stopRider();
+    if (this.vs && t < this.vEnd) try { this.vs.stop(); } catch { }
+    const s = ac.createBufferSource(); s.buffer = b;
+    if (rider) {
+      this.riderGain = ac.createGain();
+      s.connect(this.riderGain); this.riderGain.connect(this.vg);
+    } else s.connect(this.vg);
+    s.start(t);
+    this.vs = s; this.vp = pr; this.vEnd = t + b.duration; this.riderSpeaking = rider;
+    this.md.gain.cancelScheduledValues(t); this.md.gain.setTargetAtTime(.5, t, .03);
+    this.md.gain.setTargetAtTime(1, t + b.duration * .9, .15);
+    return true;
+  },
+  stopRider() {
+    if (!this.riderSpeaking || !this.ac) return;
+    const t = this.ac.currentTime; this.riderSpeaking = false;
+    if (t >= this.vEnd) return;
+    this.riderGain.gain.setTargetAtTime(0, t, .005);
+    this.vs.stop(t + .025); this.vEnd = t;
+    this.md.gain.cancelScheduledValues(t); this.md.gain.setTargetAtTime(1, t, .09);
+  },
+  // Los nombres se escuchan en orden. Si se confirman varios a la vez
+  // responde el último, así no se alarga la selección por cada jugador.
+  picks: [],
+  pickRider(p) {
+    if (!this.ac || this.ac.state !== 'running') return;
+    const token = p.pick = {};
+    this.picks.push({ p, token, ch: CK[p.i], players: S_Select.pl });
+  },
+  picking() {
+    return this.ac && this.ac.state === 'running' &&
+      (this.picks.length || (RUN.mode === 'inf' && this.riderSpeaking && this.vEnd - this.ac.currentTime > .6));
+  },
+  // Las réplicas breves ceden el turno al locutor y caducan si el evento ya pasó.
+  lastLine: {},
+  rider(r, event) {
+    if (!this.ac || r.human < 0 || G.demo || this.ac.state !== 'running') return;
+    const group = RIDER_LINES[r.ch], ids = group[event]; if (!ids) return;
+    const t = this.ac.currentTime, priority = LINE_PRIORITY[event] || 0;
+    if (!priority && (t < this.nextTaunt || t < this.vEnd || r.ext > 0)) return;
+    if (this.pending && this.pending.screen === SCR && this.pending.race === G && this.pending.until > t && this.pending.priority >= priority) return;
+    const key = r.ch + event, last = this.lastLine[key];
+    const id = ids[(ids.indexOf(last) + 1) % ids.length];
+    const hold = event === 'crash' ? .26 : event === 'win' || event === 'lose' ? .38 : .04;
+    this.pending = { r, key, id, race: G, screen: SCR, event, priority, at: t + hold, until: t + hold + (priority ? 2.1 : .22) };
+  },
+  stepSpeech() {
+    const ac = this.ac; if (!ac || ac.state !== 'running') return;
+    const t = ac.currentTime;
+    if (this.reply) {
+      const a = this.reply;
+      if (SCR === S_Menu || NEXT === S_Menu || !a.p.ok || a.p.pick !== a.token || !a.players.includes(a.p)) {
+        this.stopRider(); this.reply = null;
+      } else if (SCR !== S_Select || !this.riderSpeaking || t >= this.vEnd) this.reply = null;
+    }
+    if ((NEXT === S_Menu || SCR === S_Menu) && this.riderSpeaking) this.stopRider();
+    while (this.picks.length) {
+      const a = this.picks[0];
+      if (SCR !== S_Select || NEXT || S_Select.pl !== a.players || !a.p.ok || a.p.pick !== a.token || !a.players.includes(a.p)) {
+        this.picks.shift(); continue;
+      }
+      if (t < this.vEnd + .055) return;
+      if (!a.named) {
+        if (!this.ready && !this.buf['v_' + a.ch + '1']) return;
+        if (!this.voice('n_' + a.ch, 2) && !this.ready) return;
+        a.named = true; return;
+      }
+      this.picks.shift();
+      if (!this.picks.length && this.voice(a.ch + '1', 0, true)) this.reply = a;
+    }
+    const q = this.pending; if (!q) return;
+    const { r, event } = q;
+    if (G !== q.race || SCR !== q.screen || NEXT || t > q.until ||
+        (SCR === S_Race && (S_Race.pause || r.done || (event === 'special' && r.ext <= 0) ||
+          (event === 'crash' ? r.st !== 'crash' : r.st === 'crash')))) {
+      this.pending = null; return;
+    }
+    if (t < q.at || t < this.vEnd + .06) return;
+    if (this.voice(r.ch + q.id, 0, true)) {
+      this.lastLine[q.key] = q.id; this.nextTaunt = this.vEnd + 3;
+    }
+    this.pending = null;
   },
   music(k, force) {
     this.want = k; const ac = this.ac; if (!ac) return; if (this.cur && this.cur.k === k && !force) return; if (this.cur) { const c = this.cur; clearTimeout(c.to); c.g.gain.setTargetAtTime(0, ac.currentTime, .12); try { c.s.stop(ac.currentTime + .7); } catch { } this.cur = null; }
@@ -59,4 +145,16 @@ const SND = {
     const k = 1 / Math.max(1, G.humans.length * .7); e.ng.gain.setTargetAtTime(clamp(v / 90, 0, 1) * (bici ? 1.1 : .5), t, .1); e.g.gain.setTargetAtTime(r.st === 'crash' || r.out ? 0 : (bici ? .035 : .085) * k * (G.state === 'cd' ? .7 : 1), t, .04);
   },
   engOff() { for (let i = 0; i < 4; i++) this.engine(i, null); }
+};
+
+// Selección = 1. El resto se dispara por situación, sin aleatoriedad en la física.
+const LINE_PRIORITY = { special: 3, win: 3, lose: 3, crash: 2 };
+const BASE_LINES = { pass: [2], crash: [3, 10], special: [4], hit: [6, 7], win: [8], lose: [9] };
+const RIDER_LINES = {
+  pana: { ...BASE_LINES, special: [4, 5], pass: [2, 11] },
+  james: { ...BASE_LINES, lose: [5, 9], pass: [2, 11] },
+  norma: { ...BASE_LINES, pass: [2, 11], win: [5, 8] },
+  yesi: { ...BASE_LINES, pass: [2, 11], willy: [5] },
+  multa: { ...BASE_LINES, hit: [6, 7, 8], win: [2], willy: [5] },
+  rappi: { crash: [3], hit: [2], win: [2], lose: [3] }
 };
