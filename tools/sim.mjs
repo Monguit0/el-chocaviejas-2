@@ -15,9 +15,21 @@ for (let stage = 0; stage < 5; ++stage) {
     await race(ch, stage);
     const result = await ev(`(() => {
       const g = CV2.G, r = g.humans[0];
-      let next = ${every};
+      let next = ${every}, forced = 0;
       for (let n = 0; !r.done && n < 20000; ++n) {
-        if (next && g.time > next) { next += ${every}; CV2.crash(r, 'x'); }
+        // Un Éxtasis o un casco pueden cubrir todos los instantes programados.
+        // Dejamos pendiente el golpe hasta poder comprobar una caída real.
+        if (next && g.time >= next && r.st !== 'crash' && !(r.ext > 0 || r.inv > 0)) {
+          const before = r.stat.choques, helmet = r.casco;
+          CV2.crash(r, 'x');
+          if (helmet) {
+            if (r.casco || !(r.inv > 0) || r.stat.choques !== before) throw new Error('Falló la protección del casco');
+          } else {
+            if (r.st !== 'crash' || r.stat.choques !== before + 1) throw new Error('No se registró la caída programada');
+            forced++;
+            next = g.time + ${every};
+          }
+        }
         if (${limitTurbo}) r.adr = Math.min(r.adr, 20);
         CV2.step();
         if (n % 30 === 0 && g.rs.some(p =>
@@ -26,7 +38,7 @@ for (let stage = 0; stage < 5; ++stage) {
         }
       }
       return {ch: r.ch, n: g.rs.length, place: r.finPlace, time: r.done, score: r.score,
-        crashes: r.stat.choques, jumps: r.stat.saltos, rebounds: r.stat.reb, tricks: r.stat.trucos};
+        forced, crashes: r.stat.choques, jumps: r.stat.saltos, rebounds: r.stat.reb, tricks: r.stat.trucos};
     })()`);
     const label = `Pista ${stage+1} · ${ch} · choques cada ${every}s · limitar turbo ${limitTurbo}`;
     assert.equal(result.ch, ch, label);
@@ -34,7 +46,10 @@ for (let stage = 0; stage < 5; ++stage) {
     assert.ok(Number.isFinite(result.time) && result.time > 0, label + ' no llegó a la meta');
     assert.ok(Number.isInteger(result.place) && result.place >= 1 && result.place <= result.n, label + ' puesto inválido');
     assert.ok(Number.isFinite(result.score) && result.score >= 0, label + ' puntaje inválido');
-    if (every) assert.ok(result.crashes > 0, label + ' no se registraron choques');
+    if (every) {
+      assert.ok(result.forced > 0, label + ' no se ejecutó ningún choque programado');
+      assert.ok(result.crashes >= result.forced, label + ' faltan choques en las estadísticas');
+    }
     console.log(label, JSON.stringify(result));
   }
 }
