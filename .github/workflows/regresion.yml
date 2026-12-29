@@ -1,0 +1,58 @@
+name: Regresión de Choca Viejas 2
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: Juego y voces en Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verificar que el HTML publicado corresponde al código fuente
+        run: |
+          python tools/build.py
+          git diff --exit-code --stat -- dist/index.html
+      - name: Instalar Playwright y Chromium
+        run: |
+          npm ci --ignore-scripts
+          python -m pip install -r tests/requirements.txt
+          npx playwright install --with-deps --only-shell chromium
+          mkdir -p shots
+      - name: Controles, carreras y detección de errores
+        id: game
+        run: |
+          node --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination=shots/junit.xml \
+            tests/runner.test.mjs tests/game.test.mjs
+      - name: Voces, locutor y 5 Estrellas
+        if: ${{ !cancelled() && steps.game.outcome != 'skipped' }}
+        run: python tests/regression.py | tee shots/audio-y-estrellas.log
+        shell: bash
+      - name: Guardar informe y capturas
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: regresion-${{ github.run_id }}-${{ github.run_attempt }}
+          path: shots/
+          if-no-files-found: warn
+          retention-days: 7
