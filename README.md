@@ -4,7 +4,9 @@
 
 Carrera de combate **a contramano**, estilo arcade de los 90, en pixel art y pseudo-3D. De 1 a 4 jugadores en pantalla partida o contra bots. Corre en el navegador, sin instalar nada: compu, celular o tablet.
 
-**Para jugar:** abrí [`dist/index.html`](dist/index.html). Es un solo archivo (menos de 10 MB) y funciona sin internet.
+## ▶ [JUGAR AHORA](https://monguit0.github.io/el-chocaviejas-2/)
+
+También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble clic: es un solo archivo de menos de 10 MB y funciona sin internet.
 
 | | |
 |---|---|

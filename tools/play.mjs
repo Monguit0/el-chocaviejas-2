@@ -9,5 +9,5 @@ const VK={Enter:13,KeyA:65,KeyD:68,KeyW:87,KeyS:83,KeyF:70,KeyG:71,KeyH:72,KeyK:
 const kd=c=>S('Input.dispatchKeyEvent',{type:'keyDown',code:c,key:c,windowsVirtualKeyCode:VK[c]||0}),ku=c=>S('Input.dispatchKeyEvent',{type:'keyUp',code:c,key:c,windowsVirtualKeyCode:VK[c]||0});const tap=async(c,h=60)=>{await kd(c);await sl(h);await ku(c)};
 const shot=async n=>{const r=await S('Page.captureScreenshot',{format:'jpeg',quality:82});fs.writeFileSync('shots/'+n+'.jpg',Buffer.from(r.data,'base64'))};
 const scr=()=>ev("Object.keys(CV2.S).find(k=>CV2.S[k]===CV2.SCR)");const wait=async(n,ms=15000)=>{const e=Date.now()+ms;while(Date.now()<e){if(await scr()===n)return true;await sl(80)}errs.push('no llegó a '+n+', está en '+await scr());return false};
-await S('Runtime.enable');await S('Page.enable');await S('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});await S('Page.navigate',{url});await sl(2500);
+await S('Runtime.enable');await S('Page.enable');await S('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});await S('Page.navigate',{url});for(let i=0;i<120&&!(await S("Runtime.evaluate",{expression:"!!(window.CV2&&CV2.SCR)",returnByValue:true})).result?.value;i++)await sl(250);await sl(500);
 export {S,ev,kd,ku,tap,shot,scr,wait,sl,errs};export const fin=()=>{ws.close();ch.kill()};
