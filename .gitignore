@@ -8,3 +8,7 @@ art/prompts.json
 .claude/
 __pycache__/
 dist/t.js
+
+# QA local
+node_modules/
+.venv/

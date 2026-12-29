@@ -1,17 +1,94 @@
-import {S,ev,kd,ku,tap,shot,scr,wait,sl,errs,fin} from './play.mjs';
-await ev(`window.T={race(chs,mode='camp',st=0){const R=CV2.RUN;R.mode=mode;R.stage=st;R.players=chs.map((c,i)=>({ch:c,dev:['kb1','kb2','pad0','pad1'][i]}));R.bots=['pana','rappi','james','norma','yesi','multa'].filter(c=>!chs.includes(c));CV2.man(true);CV2.jump(CV2.S.S_Race)},
-sim(ch,st,every,noT,diff=1){CV2.OPT.diff=diff;T.race([ch],'camp',st);const G=CV2.G,h=G.humans[0];let n=0,nx=every;while(!h.done&&n<20000){G.auto=true;if(every&&G.time>nx){nx+=every;CV2.crash(h,'x')}if(noT)h.adr=Math.min(h.adr,20);CV2.step();n++}const s=h.stat;return [ch,st,'pos'+h.finPlace,h.done.toFixed(1),'palos'+s.choques,'casi'+s.casi,'salt'+s.saltos,'reb'+s.reb,'bondi'+s.bondi,'tr'+s.trucos,'w'+s.wmax.toFixed(1),'mC'+h.maxC,h.score,'|',G.rs.filter(r=>r!==h).map(r=>r.ch[0]+Math.round(r.z)+'c'+r.stat.choques+'s'+r.stat.saltos+'r'+r.stat.reb).join(' ')].join(' ')},
-until(f,max=6000,ex=0){let n=0;while(n<max&&!f(CV2.G.humans[0],CV2.G)){CV2.G.auto=true;CV2.step();n++}for(let i=0;i<ex;i++)CV2.step();CV2.draw();return n}};1`);
-const cs=['pana','rappi','james','norma','yesi','multa'];for(let s=0;s<5;s++)console.log(await ev(`T.sim('${cs[s]}',${s},0,false)`),'\n',await ev(`T.sim('${cs[s+1]}',${s},14,false)`),'\n',await ev(`T.sim('${cs[s+1]}',${s},14,true)`));
-const cap=async(n,js)=>{const r=await ev(js);await sl(60);await shot(n);return r};
-console.log(await cap('a1',"T.race(['pana'],'camp',0);T.until(r=>r.y>1.6&&r.vy<2&&r.jmp,9000)"));
-console.log(await cap('a2',"T.race(['rappi'],'camp',1);T.until(r=>r.stat.reb>=1,9000,3)"));
-console.log(await cap('a3',"T.race(['yesi'],'camp',3);T.until((r,G)=>r.wT>1.6,9000)"));
-console.log(await cap('a4',"T.race(['james'],'camp',2);T.until((r,G)=>r.trick>0&&r.trick<.7,9000)"));
-console.log(await cap('a5',"T.race(['multa'],'camp',0);(()=>{T.until((r,G)=>{const s=G.tr.sets.find(q=>q.k==='wall');const z=((s.z0-15*G.t)%G.tr.L+G.tr.L)%G.tr.L;return z-r.z<60&&z>r.z},9000)})()"));
-console.log(await cap('a6',"T.race(['pana'],'camp',4);T.until((r,G)=>G.time>14);CV2.G.humans[0].y=3;CV2.G.humans[0].slam=1;CV2.G.humans[0].vy=-20;for(let i=0;i<14;i++)CV2.step();CV2.draw()"));
-await ev("CV2.man(true);CV2.S.S_Select.first='kb1';CV2.RUN.mode='camp';CV2.jump(CV2.S.S_Select);CV2.PROF.xp=900000;for(let i=0;i<100;i++)CV2.step();CV2.S.S_Select.pl[0].c=1;CV2.paint('pana',1);for(let i=0;i<10;i++)CV2.step();CV2.draw()");await shot('a7');
-await ev(`(()=>{const c=CV2.CV.getContext('2d');c.fillStyle='#556';c.fillRect(0,0,640,360);['pana','rappi','james','norma','yesi','multa'].forEach((k,i)=>{for(let j=0;j<4;j++){CV2.paint(k,j);const s=CV2.SPRS(k,'ride',j);c.drawImage(s.img,s.x,s.y,s.w,s.h,i*106+j*26-6,(j%2)*180+ (j>1?20:0),s.w*.9,s.h*.9)}})})()`);
-await sl(50);await ev('CV2.POSTD()');await sl(50);await shot('a9');
-await ev("CV2.RUN.mode='tut';CV2.RUN.players=[{ch:'pana',dev:'kb1'}];CV2.jump(CV2.S.S_Race);for(let i=0;i<420;i++)CV2.step();CV2.draw()");await shot('a8');
-console.log('errores',errs);fin();process.exit(0);
+import assert from 'node:assert/strict';
+import { ev, frame, shot, step, until, fin } from './play.mjs';
+
+const racers = ['pana', 'rappi', 'james', 'norma', 'yesi', 'multa'];
+await ev('CV2.man(true)');
+async function race(ch, stage, mode = 'camp') {
+  const players = [{ch, dev: 'kb1'}];
+  const bots = mode === 'tut' ? [] : racers.filter(c => c !== ch);
+  await ev(`Object.assign(CV2.RUN, ${JSON.stringify({players, bots, mode, stage})});
+    CV2.jump(CV2.S.S_Race); CV2.G.auto = true;`);
+}
+
+for (let stage = 0; stage < 5; ++stage) {
+  for (const [ch, every, limitTurbo] of [[racers[stage], 0, false], [racers[stage+1], 14, false], [racers[stage+1], 14, true]]) {
+    await race(ch, stage);
+    const result = await ev(`(() => {
+      const g = CV2.G, r = g.humans[0];
+      let next = ${every};
+      for (let n = 0; !r.done && n < 20000; ++n) {
+        if (next && g.time > next) { next += ${every}; CV2.crash(r, 'x'); }
+        if (${limitTurbo}) r.adr = Math.min(r.adr, 20);
+        CV2.step();
+        if (n % 30 === 0 && g.rs.some(p =>
+          ![p.x, p.y, p.z, p.v, p.hp, p.adr, p.score].every(Number.isFinite))) {
+          throw new Error('Estado no finito en el paso ' + n);
+        }
+      }
+      return {ch: r.ch, n: g.rs.length, place: r.finPlace, time: r.done, score: r.score,
+        crashes: r.stat.choques, jumps: r.stat.saltos, rebounds: r.stat.reb, tricks: r.stat.trucos};
+    })()`);
+    const label = `Pista ${stage+1} · ${ch} · choques cada ${every}s · limitar turbo ${limitTurbo}`;
+    assert.equal(result.ch, ch, label);
+    assert.equal(result.n, racers.length, label);
+    assert.ok(Number.isFinite(result.time) && result.time > 0, label + ' no llegó a la meta');
+    assert.ok(Number.isInteger(result.place) && result.place >= 1 && result.place <= result.n, label + ' puesto inválido');
+    assert.ok(Number.isFinite(result.score) && result.score >= 0, label + ' puntaje inválido');
+    if (every) assert.ok(result.crashes > 0, label + ' no se registraron choques');
+    console.log(label, JSON.stringify(result));
+  }
+}
+
+// No guardar capturas de movimientos que nunca se ejecutaron.
+for (const [id, ch, stage, condition, extra] of [
+  ['a1', 'pana', 0, 'r.y > 1.6 && r.vy < 2 && r.jmp', 0],
+  ['a2', 'rappi', 1, 'r.stat.reb >= 1', 3],
+  ['a3', 'yesi', 3, 'r.wT > 1.6', 0],
+  ['a4', 'james', 2, 'r.trick > 0 && r.trick < .7', 0],
+  ['a5', 'multa', 0, `g.tr.sets.some(q => {
+    const z = (q.z0 - 15 * g.t + g.tr.L) % g.tr.L;
+    return q.k === 'wall' && z > r.z && z - r.z < 60;
+  })`, 0],
+]) {
+  await race(ch, stage);
+  await until(`((r, g) => ${condition})(CV2.G.humans[0], CV2.G)`, 9000, id + ' ' + condition);
+  await step(extra);
+  await frame(id);
+}
+
+await race('pana', 4);
+await until("CV2.G.time > 14 && CV2.G.humans[0].st === 'ride'", 1600);
+const slams = await ev('CV2.G.humans[0].stat.slams');
+await ev('Object.assign(CV2.G.humans[0], {y: 3, slam: 1, vy: -20, trick: 0})');
+await until(`CV2.G.humans[0].stat.slams > ${slams}`, 30, 'aplastón');
+await frame('a6');
+
+await ev(`CV2.S.S_Select.first = 'kb1'; CV2.jump(CV2.S.S_Select); CV2.PROF.xp = 900000`);
+await step(100);
+await ev("CV2.S.S_Select.pl[0].c = 1; CV2.paint('pana', 1)");
+await step(10);
+await frame('a7');
+const painted = await ev(`(() => {
+  const ctx = CV2.CV.getContext('2d');
+  ctx.fillStyle = '#556'; ctx.fillRect(0,0,640,360);
+  let count = 0;
+  ${JSON.stringify(racers)}.forEach((ch, i) => {
+    for (let j = 0; j < 4; ++j) {
+      CV2.paint(ch, j);
+      const s = CV2.SPRS(ch, 'ride', j);
+      if (!(s.w > 0 && s.h > 0)) throw new Error('Sprite vacío: ' + ch);
+      ctx.drawImage(s.img, s.x, s.y, s.w, s.h, i*106+j*26-6, (j%2)*180+(j>1?20:0), s.w*.9, s.h*.9);
+      count++;
+    }
+  });
+  CV2.POSTD();
+  return count;
+})()`);
+assert.equal(painted, 24);
+await shot('a9');
+
+await race('pana', 0, 'tut');
+await step(420);
+assert.equal(await ev('CV2.G.state'), 'run');
+await frame('a8');
+await fin();

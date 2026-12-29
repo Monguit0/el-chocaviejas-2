@@ -1,29 +1,150 @@
-import {S,ev,kd,ku,tap,shot,scr,wait,sl,errs,fin} from './play.mjs';
-const fps=async()=>{const a=await ev('CV2.PERF.f');await sl(1500);const b=await ev('CV2.PERF.f');return ((b-a)/1.5).toFixed(0)+'fps '+(await ev('CV2.PERF.ms')).toFixed(1)+'ms'};
-let held={};const hold=async(c,on)=>{if(!!held[c]===!!on)return;held[c]=on;await(on?kd(c):ku(c))};const relAll=async()=>{for(const c in held)await hold(c,false)};
-const st=()=>ev(`(()=>{const G=CV2.G;if(!G||!G.humans[0])return null;const r=G.humans[0];const c=G.carsNear?G.carsNear(r.z,220,0).filter(q=>Math.abs(q.x-r.x)<1.5&&!(q.dead>G.t)&&q.z>r.z)[0]:null;return{ts:G.ts||0,tw:G.tw||0,state:G.state,y:r.y,vy:r.vy,p:r.pitch,wT:r.wT,v:r.v,x:r.x,vx:r.vx,st:r.st,adr:r.adr,ext:r.ext,item:r.item,done:r.done,cx:c?c.x:null,T:c?(c.z-r.z)/(r.v+15):null,big:c?c.big:null,ch:r.chain,z:r.z|0,place:r.place,combo:r.combo,sc:r.score,s:r.stat,trick:r.trick,nx:r.nx?[r.nx.x]:null}})()`);
-await tap('Enter');await wait('S_Boot');await sl(900);await tap('Enter');await wait('S_Title');await sl(1200);await tap('Space');await wait('S_Menu');await sl(700);await shot('b0');console.log('menú arranca en',await ev('CV2.S.S_Menu.i'));await tap('Enter');await wait('S_Race');
-let last=-1,t0=Date.now(),n=0;while(await scr()==='S_Race'&&Date.now()-t0<100000){const s=await st();if(!s||s.state==='cd'){await sl(30);continue}if(s.ts!==last){console.log('paso',s.ts,((Date.now()-t0)/1000).toFixed(1)+'s','palos',s.s.choques);last=s.ts;await relAll();if(s.ts<8)await shot('tut'+s.ts)}if(s.done){await sl(100);continue}
- if(s.ts===0){await hold('ArrowLeft',true);await sl(350);await hold('ArrowLeft',false);await hold('ArrowRight',true);await sl(500);await hold('ArrowRight',false)}
- else if(s.ts===1||s.ts===2){const tgt=s.cx;if(tgt!==null){const d=tgt-s.x;await hold('ArrowLeft',d<-.4);await hold('ArrowRight',d>.4)}else{await hold('ArrowLeft',false);await hold('ArrowRight',false)}
-  if(s.y<.05&&s.T!==null&&!s.big){if(s.ts===1&&s.T<.42&&s.T>.2){await kd('Space');await sl(250);await ku('Space')}if(s.ts===2&&s.T<.78&&s.T>.55){await kd('Space');await sl(300);await ku('Space')}}}
- else if(s.ts===3){await hold('ArrowUp',s.p<.6)}
- else if(s.ts===4){await hold('ArrowUp',s.y<.05&&s.p<.6);if(s.big&&s.T<.55&&s.T>.25&&s.p>.3&&s.y<.05){await tap('Space',200)}}
- else if(s.ts===5){if(s.y<.05)await kd('Space');else if(s.vy>5&&!s.trick&&!s.s.trucos){await ku('Space');await tap('KeyF',30)}else if(s.s.trucos&&s.y>.8&&!s.trick)await tap('ArrowDown',40);if(s.s.trucos&&s.y<.05){await ku('Space')}}
- else if(s.ts===6||s.ts===7){await ku('Space');if(s.ext<=0)await tap('KeyG',50)}
- await sl(12);n++}
-await relAll();console.log('fin tutorial',await scr(),((Date.now()-t0)/1000).toFixed(0)+'s','tut=',await ev('CV2.PROF.tut'));
-// carrera completa con saltos
-await ev("CV2.RUN.mode='camp';CV2.RUN.stage=1;CV2.RUN.score={};CV2.RUN.players=[{ch:'yesi',dev:'kb1',col:0}];CV2.RUN.bots=['pana','rappi','james','norma','multa'];CV2.jump(CV2.S.S_Race)");await sl(700);await shot('b1');t0=Date.now();let k=0,sn=0;
-while(await scr()==='S_Race'&&Date.now()-t0<140000){const s=await st();if(!s||s.state==='cd'){await sl(30);continue}
- const b=await ev(`(()=>{const G=CV2.G,r=G.humans[0];let best=0,bc=1e9;for(let i=-4;i<=4;i++){const x=i*1.4;let c=Math.abs(x-r.x)*.6;for(const q of G.carsNear(r.z,95)){const d=q.z-r.z;if(d<-2)continue;const g=Math.abs(q.x-x);if(g<2.1)c+=q.big?60:10}if(c<bc){bc=c;best=x}}return best})()`);
- const tgt=s.y>.3&&s.nx?s.nx[0]:b;const w=(tgt-s.x)*.9-s.vx*.12;await hold('ArrowLeft',w<-.35);await hold('ArrowRight',w>.35);
- if(s.y<.05&&s.T!==null&&s.T<.74&&s.T>.3&&(!s.big||s.p>.3)){await kd('Space');await sl(140);await hold('ArrowUp',false);await sl(120);await ku('Space')}
- else await hold('ArrowUp',s.y<.05&&s.p<.58);
- if(s.vy>6&&!s.trick&&s.y>.6)await tap('KeyF',20);if(s.adr>=100)await tap('KeyG',20);if(s.item&&k%25===0)await tap('KeyH',20);if(s.st==='crash')await tap('KeyF',15);
- if(++k%160===0&&sn<6){sn++;await shot('c'+sn);console.log(s.z,'p'+s.place,'combo',s.combo,'pts',s.sc,'salt',s.s.saltos,'reb',s.s.reb,'w',s.s.wmax.toFixed(1),'palos',s.s.choques)}await sl(8)}
-await relAll();await wait('S_Result',9000);await sl(3000);await shot('b2');await tap('Enter');await wait('S_Prog');await sl(3500);await shot('b3');console.log(await ev("JSON.stringify([CV2.PROF,CV2.S.S_Result.R.L.map(r=>[r.ch,r.score,+r.done.toFixed(1)])])"));
-await tap('KeyH');await wait('S_Race');console.log('revancha ok');
-await ev("CV2.RUN.mode='inf';CV2.RUN.players=[{ch:'james',dev:'kb1',col:2}];CV2.PROF.inf=900;CV2.jump(CV2.S.S_Race);CV2.G.auto=1");await sl(6000);console.log('INF',await fps());await ev("CV2.G.humans[0].lives=1;CV2.crash(CV2.G.humans[0],'x')");await wait('S_Result',12000);await sl(2200);await shot('b4');await tap('KeyH');await wait('S_Race');console.log('otra vez ok');
-await ev("CV2.RUN.mode='vs';CV2.RUN.stage=4;CV2.RUN.players=[{ch:'pana',dev:'kb1',col:1},{ch:'james',dev:'kb2'},{ch:'yesi',dev:'pad0'},{ch:'norma',dev:'pad1'}];CV2.RUN.bots=['rappi','multa'];CV2.jump(CV2.S.S_Race);CV2.G.auto=1");await sl(11000);console.log('4P',await fps());await shot('b5');
-console.log('errores',errs);fin();process.exit(0);
+// Entrenamiento completo, campeonato, revancha, infinito y pantalla partida.
+import assert from 'node:assert/strict';
+import { ev, tap, until, step, frame, fin } from './play.mjs';
+
+await ev('CV2.man(true)');
+async function enter(key, target, frames) {
+  await tap(key, 0);
+  await until(`CV2.SCR === CV2.S.${target}`, 90, target);
+  await step(frames);
+}
+
+await enter('Enter', 'S_Boot', 45);
+await enter('Enter', 'S_Title', 75);
+await enter('Space', 'S_Menu', 45);
+assert.equal(await ev('CV2.S.S_Menu.i'), 3, 'El primer arranque debe sugerir el entrenamiento');
+await frame('b0');
+await enter('Enter', 'S_Race', 20);
+assert.equal(await ev('CV2.G.mode'), 'tut');
+await until('CV2.G.state === "run"', 300);
+
+// El piloto usa las entradas de teclado en cada paso de física. El juego coloca
+// los autos y decide cuándo se completó la consigna, sin modificar las estadísticas.
+function driveLesson() {
+  const { G: g, KEY: key } = CV2;
+  const lesson = g.ts, r = g.humans[0];
+  for (let n = 0; n < 1800 && g.ts === lesson; ++n) {
+    const car = g.carsNear(r.z, 210, 0).find(c => c.z > r.z && !(c.dead > g.t));
+    const t = car ? (car.z - r.z) / (r.v + 15) : Infinity;
+    const steer = car ? car.x - r.x - r.vx * .1 : 0;
+    const aim = [1, 2, 4].includes(lesson);
+    key.KeyA = aim && steer < -.2;
+    key.KeyD = aim && steer > .2;
+    key.KeyW = (lesson === 3 || lesson === 4) && r.pitch < .6 && r.y <= .02 && !(g.tw > 0);
+    key.Space = (r.y > .02 && r.jmp) || (!(g.tw > 0) && (
+      (lesson === 1 && t < .43) ||
+      (lesson === 2 && t < .785) ||
+      (lesson === 4 && car?.big && t < .5 && r.pitch > .3) ||
+      (lesson === 5 && n > 0 && !r.stat.slams && !(r.landT > 0) && r.y <= .02)));
+    key.KeyF = lesson === 5 && r.y > .5 && !r.stat.trucos;
+    key.KeyS = lesson === 5 && r.stat.trucos && !r.trick && r.y > .6;
+    key.KeyG = (lesson === 6 || lesson === 7) && g.tOn && !(g.tw > 0) && n % 8 === 0;
+    CV2.step();
+  }
+  for (const k of Object.keys(key)) key[k] = 0;
+  const s = r.stat;
+  return {
+    next: g.ts, stats: s,
+    ok: [r.tL && r.tR, s.saltos >= 2, s.reb >= 2, s.wmax >= 3,
+      s.bondi >= 1, s.trucos && s.slams, r.tb, s.extasis][lesson]
+  };
+}
+
+assert.equal(await ev('CV2.TUT.length'), 8, 'Revisar las consignas del entrenamiento');
+for (let i = 0; i < 8; ++i) {
+  assert.equal(await ev('CV2.G.ts'), i);
+  await frame('tut' + i);
+  if (!i) {
+    await tap('KeyA', 0);
+    await step(4);
+    await tap('KeyD', 0);
+    await step(4);
+  }
+  const result = await ev(driveLesson);
+  assert.ok(result.next === i + 1 && result.ok, `Consigna ${i + 1}: ${JSON.stringify(result)}`);
+}
+await until('CV2.SCR === CV2.S.S_Menu', 300, 'volver del entrenamiento');
+assert.equal(await ev('CV2.PROF.tut'), 1);
+assert.equal(await ev('JSON.parse(localStorage.cv2_prof).tut'), 1);
+assert.equal(await ev('CV2.S.S_Menu.i'), 0);
+console.log('OK · Ocho consignas de entrenamiento y progreso guardado');
+
+// Usar la IA del juego desde la largada. Correr hasta la meta sin adelantar posiciones.
+await ev(() => {
+  Object.assign(CV2.RUN, {mode: 'camp', stage: 1, score: {}, players: [{ch: 'yesi', dev: 'kb1'}],
+    bots: ['pana', 'rappi', 'james', 'norma', 'multa']});
+  CV2.jump(CV2.S.S_Race);
+  CV2.G.auto = true;
+});
+await frame('b1');
+await until('CV2.G.humans[0].y > .5', 3000, 'salto en campeonato');
+await frame('c1');
+await until('CV2.SCR === CV2.S.S_Result', 18000, 'resultados del campeonato');
+await step(180);
+await frame('b2');
+const race = await ev(() => {
+  const {L, mode, th, x0, x1} = CV2.S.S_Result.R;
+  const h = L.find(r => r.human === 0);
+  return {mode, th, x0, x1, places: L.map(r => r.finPlace), total: CV2.RUN.score[0],
+    ch: h.ch, score: h.score, time: h.done, finished: h.z >= CV2.G.tr.len,
+    profile: JSON.parse(localStorage.cv2_prof)};
+});
+assert.equal(race.mode, 'camp');
+assert.equal(race.th, 2);
+assert.equal(race.ch, 'yesi');
+assert.deepEqual(race.places, [1, 2, 3, 4, 5, 6]);
+assert.ok(race.finished && race.time > 0 && Number.isFinite(race.time));
+assert.ok(race.score > 0 && Number.isFinite(race.score));
+assert.equal(race.total, race.score);
+assert.equal(race.x1, race.x0 + Math.round(race.score));
+assert.equal(race.profile.runs, 1);
+assert.equal(race.profile.xp, race.x1);
+assert.equal(race.profile.best[2].s, race.score);
+await enter('Enter', 'S_Prog', 200);
+await frame('b3');
+assert.equal(await ev('CV2.S.S_Prog.x'), race.x1);
+await enter('KeyH', 'S_Race', 20);
+assert.deepEqual(await ev('[CV2.RUN.stage,CV2.G.state,CV2.G.humans[0].ch,CV2.RUN.score[0]]'),
+  [1, 'cd', 'yesi', 0], 'Revancha en el mismo circuito sin duplicar puntaje');
+console.log('OK · Campeonato, clasificación, experiencia y revancha');
+
+// Última vida en infinito. Provocar el choque con la función del juego y
+// esperar a la pantalla de resultados antes de volver a jugar.
+await ev(() => {
+  Object.assign(CV2.RUN, {mode: 'inf', stage: 0, score: {}, players: [{ch: 'james', dev: 'kb1', col: 2}], bots: []});
+  CV2.jump(CV2.S.S_Race);
+});
+await until('CV2.G.state === "run" && CV2.G.humans[0].v > 20', 360);
+assert.equal(await ev('CV2.G.humans[0].lives'), 3);
+await ev(() => {
+  const r = CV2.G.humans[0];
+  r.lives = 1;
+  CV2.crash(r, 'auto');
+});
+assert.equal(await ev('CV2.G.humans[0].lives'), 0);
+await until('CV2.SCR === CV2.S.S_Result', 450, 'fin de la última vida');
+await step(150);
+await frame('b4');
+assert.ok(await ev('CV2.S.S_Result.R.mode === "inf" && CV2.S.S_Result.R.L[0].out'));
+assert.ok(await ev('CV2.PROF.inf > 0 && CV2.PROF.inf === CV2.S.S_Result.R.z'));
+await enter('KeyH', 'S_Race', 20);
+assert.deepEqual(await ev('[CV2.G.mode,CV2.G.humans[0].lives,CV2.G.humans[0].ch,CV2.G.humans[0].score]'),
+  ['inf', 3, 'james', 0]);
+console.log('OK · Última vida, récord y reinicio de infinito');
+
+await ev(() => {
+  const players = ['pana', 'james', 'yesi', 'norma'].map((ch, i) =>
+    ({ch, dev: ['kb1', 'kb2', 'pad0', 'pad1'][i], col: i ? 0 : 1}));
+  Object.assign(CV2.RUN, {mode: 'vs', stage: 4, players, bots: ['rappi', 'multa']});
+  CV2.jump(CV2.S.S_Race);
+  CV2.G.auto = true;
+});
+await until('CV2.G.time >= 6', 900, 'seis segundos en versus');
+await frame('b5');
+assert.deepEqual(await ev('CV2.G.views.map(v => [v.r.ch, v.X, v.Y, v.w, v.h])'), [
+  ['pana', 0, 0, 320, 180], ['james', 320, 0, 320, 180],
+  ['yesi', 0, 180, 320, 180], ['norma', 320, 180, 320, 180]
+]);
+assert.ok(await ev('CV2.G.humans.every(r => r.z > 50 && Number.isFinite(r.v))'));
+console.log('OK · Versus con cuatro cámaras');
+await fin();

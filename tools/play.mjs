@@ -1,13 +1,96 @@
-// Prueba de punta a punta: Chrome real, teclas reales, tiempo real.
-import {spawn} from 'node:child_process';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
-const url=process.argv[2]||'http://localhost:8123/';const prof=fs.mkdtempSync(path.join(os.tmpdir(),'cv2-'));
-const ch=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--remote-debugging-port=9333','--user-data-dir='+prof,'--window-size=1280,720','--autoplay-policy=no-user-gesture-required','--mute-audio','--no-first-run','about:blank'],{stdio:'ignore'});
-const sl=ms=>new Promise(r=>setTimeout(r,ms));let t;for(let i=0;i<40;i++){try{t=(await(await fetch('http://127.0.0.1:9333/json')).json()).find(x=>x.type==='page');if(t)break}catch{}await sl(250)}
-const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const P={},errs=[];ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id){P[d.id]?.(d.result||d);delete P[d.id]}else if(d.method==='Runtime.exceptionThrown')errs.push(d.params.exceptionDetails.exception?.description?.slice(0,400));else if(d.method==='Runtime.consoleAPICalled'&&d.params.type==='error')errs.push(JSON.stringify(d.params.args).slice(0,300))};
-const S=(method,params={})=>new Promise(r=>{P[++id]=r;ws.send(JSON.stringify({id,method,params}))});const ev=async e=>{const r=await S('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)errs.push('ev '+r.exceptionDetails.text+' '+(r.exceptionDetails.exception?.description||'').slice(0,300));return r.result?.value};
-const VK={Enter:13,KeyA:65,KeyD:68,KeyW:87,KeyS:83,KeyF:70,KeyG:71,KeyH:72,KeyK:75,KeyL:76,ArrowLeft:37,ArrowRight:39,ArrowUp:38,ArrowDown:40,Space:32,Escape:27};
-const kd=c=>S('Input.dispatchKeyEvent',{type:'keyDown',code:c,key:c,windowsVirtualKeyCode:VK[c]||0}),ku=c=>S('Input.dispatchKeyEvent',{type:'keyUp',code:c,key:c,windowsVirtualKeyCode:VK[c]||0});const tap=async(c,h=60)=>{await kd(c);await sl(h);await ku(c)};
-const shot=async n=>{const r=await S('Page.captureScreenshot',{format:'jpeg',quality:82});fs.writeFileSync('shots/'+n+'.jpg',Buffer.from(r.data,'base64'))};
-const scr=()=>ev("Object.keys(CV2.S).find(k=>CV2.S[k]===CV2.SCR)");const wait=async(n,ms=15000)=>{const e=Date.now()+ms;while(Date.now()<e){if(await scr()===n)return true;await sl(80)}errs.push('no llegó a '+n+', está en '+await scr());return false};
-await S('Runtime.enable');await S('Page.enable');await S('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});await S('Page.navigate',{url});for(let i=0;i<120&&!(await S("Runtime.evaluate",{expression:"!!(window.CV2&&CV2.SCR)",returnByValue:true})).result?.value;i++)await sl(250);await sl(500);
-export {S,ev,kd,ku,tap,shot,scr,wait,sl,errs};export const fin=()=>{ws.close();ch.kill()};
+// Herramientas para probar el HTML real desde Chromium. Un navegador aislado por guion.
+import { chromium } from 'playwright';
+import { mkdir } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+
+const url = process.argv[2] || new URL('../dist/index.html', import.meta.url).href;
+const name = basename(process.argv[1] || 'prueba', '.mjs');
+const shots = process.env.CV2_SHOTS || 'shots';
+const seed = Number(process.env.CV2_SEED ?? 20261229);
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader']
+});
+export const errs = [];
+let page, cdp, closing;
+
+function record(message) {
+  if (errs.length < 20) errs.push(String(message));
+}
+
+export function fin(error) {
+  if (error) {
+    process.exitCode = 1;
+    console.error(error);
+  }
+  return closing ??= (async () => {
+    try {
+      if (errs.length || error) {
+        process.exitCode = 1;
+        if (page && !page.isClosed()) await shot(name + '-fallo').catch(e => console.error(e.message));
+      }
+    } finally {
+      await browser.close();
+      if (errs.length) {
+        process.exitCode = 1;
+        console.error('Errores del navegador:', errs);
+      }
+    }
+  })();
+}
+
+// También se cierra Chrome si falla una aserción, la navegación o una operación CDP.
+process.once('uncaughtException', error => {
+  process.exitCode = 1;
+  fin(error).catch(e => console.error(e));
+});
+
+await mkdir(shots, {recursive: true});
+page = await browser.newPage({viewport: {width: 1280, height: 720}});
+page.on('pageerror', err => record(err.stack || err.message));
+page.on('console', msg => { if (msg.type() === 'error') record(msg.text()); });
+page.on('crash', () => record('Se cerró la página inesperadamente'));
+await page.addInitScript(s => {
+  Math.random = () => ((s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296);
+}, seed);
+cdp = await page.context().newCDPSession(page);
+const response = await page.goto(url, {waitUntil: 'load', timeout: 30000});
+if (response && !response.ok()) throw new Error('Carga fallida: HTTP ' + response.status());
+await page.waitForFunction(() => !!window.CV2?.SCR, null, {timeout: 20000});
+
+export const sl = ms => new Promise(resolve => setTimeout(resolve, ms));
+export const S = (method, params = {}) => cdp.send(method, params);
+export const ev = expression => page.evaluate(expression);
+export const scr = () => ev('Object.keys(CV2.S).find(k => CV2.S[k] === CV2.SCR)');
+export async function wait(screen, ms = 15000) {
+  const end = Date.now() + ms;
+  let current;
+  do {
+    current = await scr();
+    if (current === screen) return true;
+    await sl(50);
+  } while (Date.now() < end);
+  throw new Error(`No llegó a ${screen} en ${ms} ms. Pantalla actual: ${current}`);
+}
+const key = code => ({Space: ' ', Semicolon: ';'}[code] || (code.startsWith('Key') ? code[3].toLowerCase() : code));
+export const kd = code => page.keyboard.down(key(code));
+export const ku = code => page.keyboard.up(key(code));
+export async function tap(code, ms = 60) {
+  await kd(code);
+  try { await sl(ms); } finally { await ku(code); }
+}
+export const shot = id => page.screenshot({path: join(shots, id + '.jpg'), quality: 82, timeout: 5000});
+export const step = (n = 1) => page.evaluate(count => {
+  for (let i = 0; i < count; ++i) CV2.step();
+}, n);
+export const until = (expression, max = 600, label = expression) => ev(`(() => {
+  for (let i = 0; i <= ${max}; ++i) {
+    if (${expression}) return i;
+    if (i < ${max}) CV2.step();
+  }
+  throw new Error(${JSON.stringify('Se agotaron ' + max + ' pasos esperando ' + label)});
+})()`);
+export async function frame(id) {
+  await ev('CV2.draw()');
+  await shot(id);
+}

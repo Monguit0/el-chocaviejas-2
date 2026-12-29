@@ -1,7 +1,64 @@
-import {S,ev,kd,ku,tap,shot,scr,wait,sl,errs,fin} from './play.mjs';
-const thr=+(process.argv[3]||4);await tap('Enter');await wait('S_Boot');await sl(1500);console.log('GPU',await ev("(()=>{const g=document.createElement('canvas').getContext('webgl');const e=g.getExtension('WEBGL_debug_renderer_info');return g.getParameter(e.UNMASKED_RENDERER_WEBGL)})()"));
-const run=async(name,chs,st,mode='camp',ms=22000)=>{await ev(`CV2.RUN.mode='${mode}';CV2.RUN.stage=${st};CV2.RUN.players=${JSON.stringify(chs)}.map((c,i)=>({ch:c,dev:['kb1','kb2','pad0','pad1'][i]}));CV2.RUN.bots=['pana','rappi','james','norma','yesi','multa'].filter(c=>!${JSON.stringify(chs)}.includes(c));CV2.PERF.log=[];CV2.jump(CV2.S.S_Race);CV2.G.auto=1`);await S('Emulation.setCPUThrottlingRate',{rate:thr});await ev('CV2.PERF.log=[]');await sl(ms);
-const r=await ev(`(()=>{const L=CV2.PERF.log.slice(3),q=(a,p)=>a.sort((x,y)=>x-y)[Math.floor(a.length*p)]||0,W=L.map(l=>l[1]+l[2]);const bad=CV2.PERF.log.map((l,i)=>[i,...l.map(x=>+x.toFixed(1))]).filter(l=>l[2]+l[3]>16).slice(0,12);return JSON.stringify({n:L.length,p50:q([...W],.5).toFixed(1),p95:q([...W],.95).toFixed(1),p99:q([...W],.99).toFixed(1),max:q([...W],.9999).toFixed(1),step50:q(L.map(l=>l[1]),.5).toFixed(1),drop:L.filter(l=>l[0]>25).length,over16:W.filter(x=>x>16).length,bad})})()`);await S('Emulation.setCPUThrottlingRate',{rate:1});console.log(name,r)};
-await run('1P barrio',['pana'],0);await run('1P neon',['norma'],3);await run('1P final',['yesi'],4);await run('2P',['pana','james'],3,'vs',12000);await run('4P',['pana','rappi','james','norma'],4,'vs',14000);
-if(process.argv[4]){await ev("CV2.RUN.mode='camp';CV2.RUN.stage=3;CV2.RUN.players=[{ch:'pana',dev:'kb1'}];CV2.RUN.bots=['rappi','james','norma','yesi','multa'];CV2.jump(CV2.S.S_Race);CV2.G.auto=1");await sl(5000);await S('Profiler.enable');await S('Profiler.start');await sl(9000);const {profile:p}=await S('Profiler.stop');const self={},dt=p.timeDeltas,by={};p.nodes.forEach(n=>by[n.id]=n);p.samples.forEach((s,i)=>{const n=by[s].callFrame;const k=n.functionName+':'+n.lineNumber;self[k]=(self[k]||0)+dt[i]});const tot=dt.reduce((a,b)=>a+b,0);console.log(Object.entries(self).sort((a,b)=>b[1]-a[1]).slice(0,22).map(([k,v])=>(v/tot*100).toFixed(1)+'% '+k).join('\n'))}
-console.log('errores',errs);fin();process.exit(0);
+import assert from 'node:assert/strict';
+import { S, ev, sl, fin } from './play.mjs';
+
+const throttle = Number(process.argv[3] ?? 4);
+const quick = process.argv[4] === '--quick';
+const budget = Number(process.env.CV2_P95_MS ?? Infinity);
+assert.ok(Number.isFinite(throttle) && throttle >= 1);
+assert.ok(budget > 0, 'CV2_P95_MS debe ser positivo');
+console.log('CPU x' + throttle, await ev(`(() => {
+  const gl = document.getElementById('game').getContext('webgl');
+  const info = gl?.getExtension('WEBGL_debug_renderer_info');
+  return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'GPU no identificada';
+})()`));
+
+async function run(name, chars, stage, ms = 22000) {
+  const players = chars.map((ch, i) => ({ch, dev: ['kb1','kb2','pad0','pad1'][i]}));
+  const bots = ['pana','rappi','james','norma','yesi','multa'].filter(ch => !chars.includes(ch));
+  const setup = {mode: chars.length === 1 ? 'camp' : 'vs', stage, players, bots};
+  await ev(`Object.assign(CV2.RUN, ${JSON.stringify(setup)}); CV2.jump(CV2.S.S_Race);
+    CV2.G.auto = true; CV2.G.state = 'run';`);
+  await S('Emulation.setCPUThrottlingRate', {rate: throttle});
+  try {
+    await sl(300);
+    await ev('CV2.PERF.log = []');
+    await sl(quick ? 1800 : ms);
+    const {samples, moved} = await ev(`({
+      samples: CV2.PERF.log.slice(3),
+      moved: CV2.G.time > 0 && CV2.G.humans.every(r => Number.isFinite(r.z) && Number.isFinite(r.v) && (r.v > 0 || r.st === "crash"))
+    })`);
+    assert.ok(moved && samples.length >= 3, name + ': sin avance o sin cuadros suficientes');
+    assert.ok(samples.flat().every(Number.isFinite), name + ': tiempo de cuadro inválido');
+    const work = samples.map(([,step,draw]) => step + draw).sort((a,b) => a-b);
+    const q = p => work[Math.ceil(work.length * p) - 1];
+    console.log(name, JSON.stringify({n: samples.length, p50: q(.5), p95: q(.95), p99: q(.99),
+      max: work.at(-1), over16: work.filter(t => t > 16).length, drop: samples.filter(([dt]) => dt > 25).length}));
+    assert.ok(q(.95) <= budget, name + ': p95 ' + q(.95) + ' ms supera ' + budget + ' ms');
+  } finally {
+    await S('Emulation.setCPUThrottlingRate', {rate: 1});
+    await ev('CV2.PERF.log = null');
+  }
+}
+await run('1P barrio', ['pana'], 0);
+await run('1P neón', ['norma'], 3);
+await run('1P final', ['yesi'], 4);
+await run('2P', ['pana','james'], 3, 12000);
+await run('4P', ['pana','rappi','james','norma'], 4, 14000);
+if (process.argv[4] && !quick) {
+  await ev("Object.assign(CV2.RUN, {mode:'camp', stage:3, players:[{ch:'pana',dev:'kb1'}], bots:['rappi','james','norma','yesi','multa']}); CV2.jump(CV2.S.S_Race); CV2.G.auto=true");
+  await sl(5000);
+  await S('Profiler.enable');
+  await S('Profiler.start');
+  await sl(9000);
+  const {profile} = await S('Profiler.stop');
+  const nodes = new Map(profile.nodes.map(n => [n.id, n.callFrame]));
+  const totals = new Map();
+  profile.samples.forEach((id,i) => {
+    const {functionName, lineNumber} = nodes.get(id), k = functionName + ':' + lineNumber;
+    totals.set(k, (totals.get(k) || 0) + profile.timeDeltas[i]);
+  });
+  const total = profile.timeDeltas.reduce((sum,t) => sum+t, 0);
+  assert.ok(total > 0 && totals.size, 'No hubo muestras de CPU');
+  for (const [key, t] of [...totals].sort((a,b) => b[1]-a[1]).slice(0,22)) console.log((t/total*100).toFixed(1)+'%', key);
+}
+await fin();

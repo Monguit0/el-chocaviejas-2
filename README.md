@@ -16,6 +16,7 @@ También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble c
 ## Qué tiene
 
 - **6 personajes:** Pana (una nutria), Yonaiker el repartidor de pizza, James Ensalada Du Fruta en bici, Doña Norma, La Yesi y el Sargento Multa, cada uno con su poder de ÉXTASIS.
+- Las voces de los seis pilotos responden al locutor original. Al elegir a Yonaiker se escucha el anuncio de nuevo corredor.
 - **5 barrios** y tres modos: campeonato, versus y contramano infinito.
 - **Saltos, rebotes** sobre los techos, aplastón, **willy** con equilibrio y **13 trucos** aéreos.
 - Entrenamiento, 15 misiones, niveles, colores desbloqueables y fotomultas.
@@ -57,6 +58,30 @@ python -m http.server 8123 --directory dist        # servirlo en localhost:8123
 | `tools/monkey.mjs`, `e2e*.mjs`, `touch.mjs`, `perf.mjs`, `sim.mjs` | Pruebas que juegan solas en Chrome: azar, teclado, táctil, rendimiento y balance |
 
 La física corre a 60 pasos por segundo y el dibujo interpola, así que se ve fluido en pantallas de 60, 75, 120 o 144 Hz. Si la máquina no llega, la calidad baja sola (se puede fijar en Opciones).
+
+## Pruebas de regresión
+
+El juego sigue funcionando sin instalar dependencias. Para probar el código en Chromium usá Node 24 y Python 3.12 desde la raíz del repositorio. Con un entorno virtual de Python activo, ejecutá estos comandos.
+
+```sh
+npm ci --ignore-scripts
+python -m pip install -r tests/requirements.txt
+npx playwright install --only-shell chromium
+python tools/build.py
+npm test
+python tests/regression.py
+```
+
+Si ya tenés un ejecutable de Chrome o Chromium, podés definir `CHROME_PATH` con su ruta y omitir la descarga del navegador.
+
+| Comando | Qué comprueba |
+|---|---|
+| `npm test` | Teclado, multitáctil, tutorial, 13 trucos, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
+| `npm run test:runner` | Un arranque correcto debe devolver 0. Una excepción, un error de consola o una espera vencida deben devolver 1. |
+| `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección, Éxtasis, estrellas, estela, pizzas y prioridad frente a los combos. |
+| `node tools/touch.mjs` | Ejecuta sólo la prueba táctil. Los guiones de navegador en `tools/` aceptan una URL alternativa como primer argumento. |
+
+Las capturas quedan en `shots/`. Para reproducir otra secuencia de entradas, definí `CV2_SEED` con un número entero. La prueba de rendimiento controla que la carrera avance y los tiempos sean válidos. Para exigir un límite al percentil 95 del tiempo de lógica y dibujo, definí `CV2_P95_MS` en un equipo de referencia. Los FPS dependen del hardware.
 
 ## Créditos
 

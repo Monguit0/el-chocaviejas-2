@@ -1,0 +1,10 @@
+{
+  "name": "choca-viejas-2",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/runner.test.mjs tests/game.test.mjs",
+    "test:runner": "node --test tests/runner.test.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "playwright": "1.62.0" }
+}
