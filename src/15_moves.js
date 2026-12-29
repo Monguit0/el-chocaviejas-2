@@ -10,10 +10,13 @@ const TRK = {
 // botón (0 golpe, 1 ítem) x dirección (neutro, lado, arriba): repetir la misma entrada va alternando
 const TGR = [[['flip', 'front'], ['spin', 'whip'], ['super', 'nohands']], [['mate', 'cannon'], ['selfie', 'split'], ['hand', 'surf', 'nap']]];
 const BUB = {
-  pana: ['¡CHAU, PANA!', '¡EPA!', '¡TODO FINO!'], rappi: ['¡VOY APURADO!', '¡PERMISO, PEDIDO!', '¡SE ENFRÍA!'], james: ['ENCANTADO...', '¿UNA BANANITA?', 'ADIEU'],
+  pana: ['¡CHAU, PANA!', '¡EPA!', '¡TODO FINO!'], rappi: ['¡PERMISO, MI PANA!', '¡VOY CON LA PIZZA!', '¡VÁMONOS, PUES!'], james: ['ENCANTADO...', '¿UNA BANANITA?', 'ADIEU'],
   norma: ['¡CORRETE, NENE!', '¡A DORMIR!', '¡MALEDUCADO!'], yesi: ['¡CHAU, GIL!', '¡COMÉ POLVO!', '¿TE DORMISTE?'], multa: ['¡CIRCULE!', '¡INFRACCIÓN!', '¡DOCUMENTOS!']
 };
-function bubble(r, s) { r.bub = s || pick(BUB[r.ch]); r.bubT = 1.6; r.panT = .75; }
+function bubble(r, s) {
+  if (!s && r.ch === 'rappi' && (r.ext > 5 || r.bubT > 0 && (r.bub === TIP_LINE || r.ext > 0))) return;
+  r.bub = s || pick(BUB[r.ch]); r.bubT = 1.6; r.panT = .75;
+}
 
 function doJump(r) {
   const sup = r.pitch > .3; r.jb = 0; r.vy = (sup ? SUPER : JUMP) * (r.C.jmp || 1); r.y = .05; r.airT = 0; r.tn = 0; r.chain = 0; r.jsup = sup; r.jmp = 1; r.slam = 0; r.atk = 0; r.stat.brincos = (r.stat.brincos || 0) + 1;

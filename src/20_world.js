@@ -3,7 +3,7 @@
    ============================================================ */
 const CHARS = {
   pana: { name: 'PANA', full: 'PANA', bio: 'NUTRIA DE RÍO, ALMA DE BARRIO', top: 1.0, acc: 1.0, hnd: 1.0, pow: 1.0, hp: 100, adr: 1.05, col: '#b05aff', sp: 'BAFLE SÍSMICO', spd: 'ONDA QUE VUELA RIVALES Y VIEJAS', st: [4, 3, 3, 3], win: '¡TODO FINO, MI PANA! NUTRÍ A TODOS', lose: '¿NO TENÉS UN PESCADITO, PANA?' },
-  rappi: { name: 'RAPPI', full: 'RAPPI', bio: 'LLEGA FRÍO, PERO LLEGA', top: .985, acc: 1.3, hnd: 1.12, pow: .85, hp: 90, adr: 1.0, col: '#ff7a1a', sp: 'PEDIDO EXPRESS', spd: 'RÁFAGA DE PIZZAS TELEDIRIGIDAS', st: [3, 5, 4, 2], win: '¡CINCO ESTRELLAS, POR FAVOR!', lose: 'PEDIDO CANCELADO...' },
+  rappi: { name: 'YONAIKER', full: 'YONAIKER', bio: 'DE CARACAS AL BARRIO, PIZZA EN MANO', top: .985, acc: 1.3, hnd: 1.12, pow: .85, hp: 90, adr: 1.0, col: '#ff7a1a', sp: '5 ESTRELLAS', spd: 'RÁFAGA DE PIZZAS TELEDIRIGIDAS', st: [3, 5, 4, 2], win: '¡CINCO ESTRELLAS, POR FAVOR!', lose: 'PEDIDO CANCELADO...' },
   james: { name: 'JAMES', full: 'JAMES ENSALADA DU FRUTA', bio: 'AGENTE 0,07 KM/H... O NO', top: .97, acc: 1.15, hnd: 1.34, pow: .85, hp: 90, adr: 1.4, col: '#ffe14a', sp: 'ENSALADA DU FRUTA', spd: 'LLUVIA DE FRUTA PARA TODOS LADOS', st: [2, 4, 5, 2], win: 'AGITADO, NO LICUADO.', lose: 'ME HICIERON JUGO...', bici: 1 },
   norma: { name: 'NORMA', full: 'DOÑA NORMA', bio: 'JUBILADA. NO RETIRADA', top: .99, acc: .95, hnd: .92, pow: 1.35, hp: 130, adr: 1.0, col: '#ff4f7a', sp: 'CENTRO DE JUBILADAS', spd: 'ESTAMPIDA SOBRE LOS DE ADELANTE', st: [3, 3, 2, 5], win: '¡A TOMAR LA SOPA, MOCOSOS!', lose: '¡AY, MIS RULEROS!' },
   yesi: { name: 'YESI', full: 'LA YESI', bio: 'REINA DEL WILLY', top: 1.02, acc: 1.05, hnd: 1.06, pow: .9, hp: 80, adr: .95, wly: 1.6, col: '#28e0d0', sp: 'WILLY INFERNAL', spd: 'MÁS VELOCIDAD Y RASTRO DE FUEGO', st: [5, 3, 4, 2], win: '¡COMÉ TIERRA, GIL!', lose: 'SE ME PINCHÓ EL GLOBO...' },
@@ -133,18 +133,24 @@ function useItem(r) {
   else if (k === 'verdura') { for (const o of ahead(r, 9)) stampede(o.z + 55 + rnd(12), 6, r); say(r, '¡ESTAMPIDA!', 'pink'); sfx('whistle', r); }
 }
 function stampede(z, n, by) { for (let i = 0; i < n; i++) { const l = mkLady(z + rnd(-5, 5), rnd(-9, 9), pick(LADY)); l.sp = rnd(3.5, 6.5); l.mad = by; l.tmp = 1; G.ladies.push(l); } }
+// Se conserva la clave rappi para las partidas guardadas y las hojas de sprites.
+const TIP_LINE = '¡Y LA PROPINA, MI PANA!';
+const RATING_TIMES = [.16, .34, .52, .70, .88];
+const RATING_DURATION = 1.75;
+const isFiveStarPizza = s => s.k === 'pizza' && s.str === 1 && s.by?.ch === 'rappi';
+
 function startTurbo(r) {
   if (r.stun > 0) return;
   if (r.adr >= 100) {
-    r.ext = 7; r.adr = 100; r.inv = .2; r.stat.extasis++; r.spT = 0; r.hp = r.C.hp; r.alc *= .3; score(r, 1000); sfx('extasis', r); shake(r, .8); const v = view(r); if (v) { v.superT = 1.15; vo('extasis', r, 2); SND.rider(r, 'special'); if (G.humans.length === 1) G.slowT = .75; } hitstop(r, 0); SND.ext(1);
-    for (let i = 0; i < 16; i++) part({ z: r.z, x: r.x, y: 1, vx: Math.cos(i / 16 * TAU) * 12, vy: Math.sin(i / 16 * TAU) * 12, vz: r.v, life: .5, dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a']), size: .25 });
+    r.ext = 7; r.adr = 100; r.inv = .2; r.stat.extasis++; r.spT = 0; r.hp = r.C.hp; r.alc *= .3; score(r, 1000); sfx('extasis', r, r.ch === 'rappi' ? .32 : 1); shake(r, .8); const v = view(r); if (v) { v.superT = r.ch === 'rappi' ? RATING_DURATION : 1.15; vo('extasis', r, 2); SND.rider(r, 'special'); if (G.humans.length === 1) G.slowT = .75; } hitstop(r, 0); SND.ext(1);
+    for (let i = 0; i < 16; i++) part({ z: r.z, x: r.x, y: 1, vx: Math.cos(i / 16 * TAU) * 12, vy: Math.sin(i / 16 * TAU) * 12, vz: r.v, life: .5, size: .25, ...(r.ch === 'rappi' ? { pizzaFX: 'star', vr: (i % 2 ? 1 : -1) * 5 } : { dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a']) }) });
   } else if (r.adr >= 25 && r.turbo <= .2 && r.ext <= 0) { r.adr -= 25; r.turbo = 1.5; sfx('turbo', r, .9, rnd(.95, 1.1)); shake(r, .3); for (let i = 0; i < 4; i++) dust(r); }
   else if (r.human >= 0 && r.ext <= 0 && r.turbo <= 0) { SND.play('no', .5); const v = view(r); v && (v.noT = .4); }
 }
 function special(r) { // pulso de la habilidad durante el éxtasis
   const c = r.ch;
   if (c === 'pana') { r.wave = 1; sfx('explosion', r, .8, .6); shake(r, .5); for (const o of G.rs) if (o !== r && Math.abs(o.z - r.z) < 38 && o.st !== 'crash' && o.ext <= 0) { o.v *= .6; o.vx += sgn(o.x - r.x) * 12; o.stun = .5; hitFx(o.z, o.x, 1.4, 1, 3, o.v); hurt(o, 22, r); score(r, 400, '¡BAFLAZO!', 'pink'); } for (const l of G.ladies) if (l.st !== 'fly' && l.z > r.z && l.z - r.z < 30) hitLady(r, l); return 2.2; }
-  if (c === 'rappi') { const t = ahead(r); shot({ k: 'pizza', by: r, z: r.z + 2, x: r.x + rnd(-1, 1), v: r.v + 60, tg: t, str: 1 }); sfx('nearmiss', r, .7, 1.4); return .55; }
+  if (c === 'rappi') { const t = ahead(r); shot({ k: 'pizza', by: r, z: r.z + 2, x: r.x + rnd(-1, 1), v: r.v + 60, tg: t, str: 1 }); sfx('nearmiss', r, .62, 1.4); return .55; }
   if (c === 'james') { for (const s of [-1, 1]) shot({ k: pick(['sandia', 'anana']), by: r, z: r.z + 2, x: r.x + s, v: r.v + 36, vx: s * rnd(0, 6), y: .5, bowl: 1, life: 3 }); shot({ k: 'anana', by: r, z: r.z - 2, x: r.x + rnd(-2, 2), v: r.v * .35, bowl: 1, y: .5, life: 3 }); sfx('splat', r, .6, 1.3); return .7; }
   if (c === 'norma') { for (const o of ahead(r, 9).slice(0, 3)) stampede(o.z + 60, 5, r); sfx('whistle', r, .7); return 3; }
   if (c === 'yesi') { G.drops.push({ k: 'gomas', z: r.z - 3, x: r.x, by: r, t: 0, small: 1, life: 6 }); sfx('turbo', r, .3, 1.4); return .45; }
@@ -245,7 +251,16 @@ function stepRacer(r) {
     if (I.pa) { if (r.y > .3) { if (!r.trick && !r.slam) startTrick(r, 0); } else startAtk(r); } if (I.pb && !r.done) startTurbo(r); if (I.pc && !r.done) { if (r.y > .3 && r.human >= 0 && !R.auto && !R.demo) { if (!r.trick && !r.slam) startTrick(r, 1); } else useItem(r); }
   }
   I.pa = I.pb = I.pc = I.pj = I.pd = 0; if (r.atk > 0) doAtk(r);
-  if (r.ext > 0) { r.ext -= DT; r.adr = r.ext / 7 * 100; r.spT -= DT; if (r.spT <= 0) r.spT = special(r); if (r.ext <= 0) { r.ext = 0; r.adr = 10; r.inv = Math.max(r.inv, .8); if (r.human >= 0 && !R.humans.some(h => h.ext > 0)) SND.ext(0); } if (rnd() < .7) part({ z: r.z - .5, x: r.x + rnd(-.4, .4), y: rnd(.3, 1.8), vz: r.v * .7, vy: rnd(0, 2), life: .35, dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a', '#7aff6a']), size: rnd(.08, .2) }); }
+  if (r.ext > 0) {
+    const before = r.ext;
+    r.ext -= DT; r.adr = r.ext / 7 * 100; r.spT -= DT;
+    if (r.spT <= 0) r.spT = special(r);
+    if (r.ch === 'rappi') {
+      fiveStarTrail(r);
+      if (before > .80 && r.ext <= .80) bubble(r, TIP_LINE);
+    }
+    if (r.ext <= 0) { r.ext = 0; r.adr = 10; r.inv = Math.max(r.inv, .8); if (r.human >= 0 && !R.humans.some(h => h.ext > 0)) SND.ext(0); }
+    if (r.ch !== 'rappi' && rnd() < .7) part({ z: r.z - .5, x: r.x + rnd(-.4, .4), y: rnd(.3, 1.8), vz: r.v * .7, vy: rnd(0, 2), life: .35, dot: pick(['#ff4fd0', '#4ff0ff', '#fff06a', '#7aff6a']), size: rnd(.08, .2) }); }
   r.z = Math.min(r.z + r.v * DT, tr.L - 90);
   if (r.done) return;
   // --- colisiones con tráfico
@@ -314,6 +329,10 @@ function stepLadies() {
   }
   for (const w of R.throwers) { w.t += DT; w.cd -= DT; for (const r of R.rs) { if (w.cd > 0 || r.st === 'crash' || r.done) continue; const d = w.z - r.z; if (d > 34 && d < 62 && (r.human >= 0 || rnd() < .02) && rnd() < .05 + r.bronca * .03) { w.cd = 5; w.anim = .5; const T = d / (r.v + 22); shot({ k: 'chancleta', lady: 1, z: w.z, x: w.x, y: 1.9, v: -22, vx: (r.x + r.vx * T * .5 - w.x) / T, vy: 2, g: 0, life: 2.6, r }); if (r.human >= 0) { sfx('nearmiss', r, .6, .6); } } } if (w.anim > 0) w.anim -= DT; }
 }
+function pizzaImpact(s) {
+  cheeseBurst(s);
+  sfx('splat', s.by, .7, 1.19);
+}
 function stepShots() {
   const R = G;
   for (let i = R.shots.length - 1; i >= 0; i--) {
@@ -322,8 +341,8 @@ function stepShots() {
     else {
       if (s.tg && s.tg.st !== 'crash') { const dz = Math.max(3, s.tg.z - s.z); s.x += clamp((s.tg.x - s.x) * (s.str || 1) * 5 * DT * clamp(40 / dz, .3, 3), -.5, .5); if (!s.str) s.v = Math.max(s.v, s.tg.v + 30); } else if (s.vx) { s.x += s.vx * DT; if (Math.abs(s.x) > WALK - .5) s.vx *= -1; }
       if (s.bowl) s.y = .45 + Math.abs(Math.sin(s.t * 9)) * .4; s.z += s.v * DT;
-      for (const r of R.rs) if (!dead && r !== s.by && r.st !== 'crash' && r.inv <= 0 && Math.abs(r.z - s.z) < 2 && Math.abs(r.x - s.x) < 1 && r.y < 1.8) { dead = 1; if (r.ext > 0) break; hitFx(r.z, r.x, 1.5, 0, 3, r.v); r.v *= .62; r.stun = .5; r.spin = s.k === 'sandia' ? 1 : 0; r.lastA = s.by; r.lastT = 3; sfx(s.bowl ? 'splat' : 'slap', r); sfx(s.bowl ? 'splat' : 'slap', s.by, .8); shake(r, .6); if (s.bowl) debris(r.z, r.x, r.v, ['sandia', 'anana'], 3); score(s.by, 900, '¡LE DISTE A ' + r.name + '!', 'gold'); combo(s.by, 2); adren(s.by, 14); pop(r, '¡' + (ITEMS[s.k] || 'ANANÁ') + 'ZO!', 'red'); hurt(r, 38, s.by); }
-      for (const l of R.ladies) if (!dead && l.st !== 'fly' && l.st !== 'sit' && Math.abs(l.z - s.z) < 1.6 && Math.abs(l.x - s.x) < 1) { s.by.far = 1; hitLady(s.by, l, 0); s.by.far = 0; if (!s.bowl) dead = 1; }
+      for (const r of R.rs) if (!dead && r !== s.by && r.st !== 'crash' && r.inv <= 0 && Math.abs(r.z - s.z) < 2 && Math.abs(r.x - s.x) < 1 && r.y < 1.8) { dead = 1; if (r.ext > 0) break; if (isFiveStarPizza(s)) pizzaImpact(s); else hitFx(r.z, r.x, 1.5, 0, 3, r.v); r.v *= .62; r.stun = .5; r.spin = s.k === 'sandia' ? 1 : 0; r.lastA = s.by; r.lastT = 3; sfx(s.bowl ? 'splat' : 'slap', r); if (!isFiveStarPizza(s)) sfx(s.bowl ? 'splat' : 'slap', s.by, .8); shake(r, .6); if (s.bowl) debris(r.z, r.x, r.v, ['sandia', 'anana'], 3); score(s.by, 900, '¡LE DISTE A ' + r.name + '!', 'gold'); combo(s.by, 2); adren(s.by, 14); pop(r, s.k === 'pizza' ? '¡PIZZAZO!' : '¡' + (ITEMS[s.k] || 'ANANÁ') + 'ZO!', 'red'); hurt(r, 38, s.by); }
+      for (const l of R.ladies) if (!dead && l.st !== 'fly' && l.st !== 'sit' && Math.abs(l.z - s.z) < 1.6 && Math.abs(l.x - s.x) < 1) { if (isFiveStarPizza(s)) pizzaImpact(s); s.by.far = 1; hitLady(s.by, l, 0); s.by.far = 0; if (!s.bowl) dead = 1; }
       if (s.bowl) for (const c of R.carsNear(s.z, 3, 3)) if (Math.abs(c.x - s.x) < 1.2) { dead = 1; debris(s.z, s.x, 10, ['sandia'], 2); hitFx(s.z, s.x, 1, 0, 2.4); break; }
     }
     if (dead) R.shots.splice(i, 1);

@@ -18,6 +18,9 @@ const SND = {
   vol() { if (!this.ac) return; this.mg.gain.value = Math.pow(OPT.music / 10, 1.5) * .62; this.sg.gain.value = Math.pow(OPT.sfx / 10, 1.5) * .85; this.vg.gain.value = Math.pow(OPT.sfx / 10, 1.3) * 1.15; },
   play(k, v = 1, rate = 1, human) {
     const ac = this.ac; if (!ac) return; const t = ac.currentTime; const b = this.buf['s_' + k];
+    // Bajar golpes y choques sólo durante la presentación de 5 Estrellas.
+    if (SCR === S_Race && G && G.humans.some(r => r.ch === 'rappi' && r.ext > 5) &&
+        ['explosion', 'crash', 'punch', 'slap', 'splat', 'crowd', 'nearmiss'].includes(k)) v *= .35;
     if (!b) { this.syn(k, v, rate); return; } const now = performance.now(); this.lastS = this.lastS || {}; if (now - (this.lastS[k] || 0) < 45) return; this.lastS[k] = now;
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g);
     if (ac.createStereoPanner && human >= 0 && G && G.humans.length > 1) { const p = ac.createStereoPanner(); p.pan.value = human & 1 ? .45 : -.45; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start(t);
@@ -37,12 +40,23 @@ const SND = {
   },
   blip(n) { const sc = [0, 2, 4, 7, 9]; const i = Math.min(n, 24), m = 62 + Math.floor(i / 5) * 12 + sc[i % 5]; const f = 440 * Math.pow(2, (m - 69) / 12); this.tone(f, .07, .13); this.tone(f * 1.5, .09, .1, 'square', 0, .05); },
   coin(n) { const f = 1180 * Math.pow(2, (n % 8) / 12); this.tone(f, .04, .08); this.tone(f * 1.34, .11, .08, 'square', 0, .04); },
+  ratingStar(i) {
+    // Una campanada y su armónico. La quinta deja una cola más larga.
+    const hz = [780, 960, 1200, 1470, 1870][i];
+    this.tone(hz, i === 4 ? .46 : .28, .31, 'triangle', hz * 1.034);
+    this.tone(hz * 2.02, .15, .095, 'sine', hz * 2.2);
+  },
   // Un único canal. Un corredor nunca interrumpe un anuncio.
   voice(k, pr = 0, rider = false) {
     const ac = this.ac, b = this.buf['v_' + k]; if (!ac || !b) return false;
     const t = ac.currentTime;
     const announce = !rider && !/^v[0-9]+$/.test(k);
-    const preempt = announce && this.riderSpeaking;
+    // Reservar la pausa entre «Éxtasis» y «Cinco estrellas». Los anuncios
+    // importantes (meta, cuenta regresiva u otro súper) mantienen prioridad.
+    const q = this.pending;
+    if (!rider && pr < 2 && q && q.screen === SCR && q.race === G && t < q.until &&
+        q.event === 'special' && q.r.ch === 'rappi') return false;
+    const preempt = announce && this.riderSpeaking && this.vp < 2;
     if (t < this.vEnd && (rider || (!preempt && (pr < this.vp || (pr === this.vp && pr < 2))))) return false;
     if (this.riderSpeaking && t < this.vEnd) this.stopRider();
     if (this.vs && t < this.vEnd) try { this.vs.stop(); } catch { }
@@ -108,7 +122,9 @@ const SND = {
       if (t < this.vEnd + .055) return;
       if (!a.named) {
         if (!this.ready && !this.buf['v_' + a.ch + '1']) return;
-        if (!this.voice('n_' + a.ch, 2) && !this.ready) return;
+        // El locutor conserva sus tomas. No anunciar el antiguo nombre de Yonaiker.
+        const intro = a.ch === 'rappi' ? 'nuevo' : 'n_' + a.ch;
+        if (!this.voice(intro, 2) && !this.ready) return;
         a.named = true; return;
       }
       this.picks.shift();
@@ -122,7 +138,8 @@ const SND = {
       this.pending = null; return;
     }
     if (t < q.at || t < this.vEnd + .06) return;
-    if (this.voice(r.ch + q.id, 0, true)) {
+    const linePriority = event === 'special' && r.ch === 'rappi' ? 2 : 0;
+    if (this.voice(r.ch + q.id, linePriority, true)) {
       this.lastLine[q.key] = q.id; this.nextTaunt = this.vEnd + 3;
     }
     this.pending = null;
@@ -142,7 +159,9 @@ const SND = {
     if (!e) { e = this.eng[i] = { o: ac.createOscillator(), o2: ac.createOscillator(), f: ac.createBiquadFilter(), g: ac.createGain(), n: ac.createBufferSource(), nf: ac.createBiquadFilter(), ng: ac.createGain() }; e.o.type = 'sawtooth'; e.o2.type = 'square'; e.f.type = 'lowpass'; e.f.Q.value = 3; e.g.gain.value = 0; e.o.connect(e.f); e.o2.connect(e.f); e.f.connect(e.g); e.n.buffer = this.noise; e.n.loop = true; e.nf.type = 'bandpass'; e.nf.Q.value = .8; e.ng.gain.value = 0; e.n.connect(e.nf); e.nf.connect(e.ng); e.ng.connect(e.g); e.g.connect(this.sg); e.o.start(); e.o2.start(); e.n.start(); }
     const t = ac.currentTime, v = r.v, bici = r.C.bici, gear = v < 16 ? 0 : v < 30 ? 1 : v < 45 ? 2 : v < 62 ? 3 : 4, lo = [0, 14, 27, 42, 58][gear], hi = [18, 32, 47, 64, 100][gear]; let rpm = G.state === 'cd' ? .15 + (r.rev || 0) * .9 : .35 + clamp((v - lo) / (hi - lo), 0, 1) * .65; if (r.y > .1) rpm = 1.1; if (r.turbo > 0 || r.ext > 0) rpm += .22;
     const base = { norma: 52, multa: 46, pana: 74, rappi: 84, yesi: 88, james: 30 }[r.ch]; const f = base * (1 + rpm * 2.3); e.o.frequency.setTargetAtTime(f * (1 + Math.random() * .015), t, .03); e.o2.frequency.setTargetAtTime(f * (bici ? 6 : .5), t, .03); e.f.frequency.setTargetAtTime(bici ? 900 : 300 + rpm * 1500, t, .05); e.nf.frequency.setTargetAtTime(500 + v * 26, t, .1);
-    const k = 1 / Math.max(1, G.humans.length * .7); e.ng.gain.setTargetAtTime(clamp(v / 90, 0, 1) * (bici ? 1.1 : .5), t, .1); e.g.gain.setTargetAtTime(r.st === 'crash' || r.out ? 0 : (bici ? .035 : .085) * k * (G.state === 'cd' ? .7 : 1), t, .04);
+    // El motor baja mientras suenan las cinco campanadas y la respuesta.
+    const motor = r.ch === 'rappi' && r.ext > 0 ? (r.ext > 5 ? .19 : .62) : 1;
+    const k = motor / Math.max(1, G.humans.length * .7); e.ng.gain.setTargetAtTime(clamp(v / 90, 0, 1) * (bici ? 1.1 : .5), t, .1); e.g.gain.setTargetAtTime(r.st === 'crash' || r.out ? 0 : (bici ? .035 : .085) * k * (G.state === 'cd' ? .7 : 1), t, .04);
   },
   engOff() { for (let i = 0; i < 4; i++) this.engine(i, null); }
 };
@@ -156,5 +175,5 @@ const RIDER_LINES = {
   norma: { ...BASE_LINES, pass: [2, 11], win: [5, 8] },
   yesi: { ...BASE_LINES, pass: [2, 11], willy: [5] },
   multa: { ...BASE_LINES, hit: [6, 7, 8], win: [2], willy: [5] },
-  rappi: { crash: [3], hit: [2], win: [2], lose: [3] }
+  rappi: { crash: [3], special: [4], win: [2], lose: [3] }
 };

@@ -15,7 +15,7 @@ También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble c
 
 ## Qué tiene
 
-- **6 personajes:** Pana (una nutria), Rappi el delivery, James Ensalada Du Fruta en bici, Doña Norma, La Yesi y el Sargento Multa, cada uno con su poder de ÉXTASIS.
+- **6 personajes:** Pana (una nutria), Yonaiker el repartidor de pizza, James Ensalada Du Fruta en bici, Doña Norma, La Yesi y el Sargento Multa, cada uno con su poder de ÉXTASIS.
 - **5 barrios** y tres modos: campeonato, versus y contramano infinito.
 - **Saltos, rebotes** sobre los techos, aplastón, **willy** con equilibrio y **13 trucos** aéreos.
 - Entrenamiento, 15 misiones, niveles, colores desbloqueables y fotomultas.
@@ -34,6 +34,10 @@ También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble c
 | Pausa | Enter o Esc | Enter | Start | II |
 
 Jugando solo, valen los dos teclados a la vez.
+
+### 5 Estrellas
+
+Elegí a Yonaiker, llená la barra de adrenalina y tocá Turbo (G o X). Las cinco estrellas se encienden una a una y las pizzas buscan a los rivales de adelante. La pizza común se sigue usando con Ítem.
 
 ## Para desarrollar
 
