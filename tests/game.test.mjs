@@ -15,6 +15,7 @@ const scenarios = [
   ['Controles táctiles y rotación', 'touch'],
   ['Quince carreras en cinco pistas', 'sim'],
   ['Fotomultas individuales y en pantalla dividida', 'foto'],
+  ['Impacto Brutal y efecto dominó', 'impacto'],
   ['Controles aleatorios en cuatro modos', 'monkey', '8', '600'],
   ['Rendimiento y avance de cuadros', 'perf', '1', '--quick']
 ];

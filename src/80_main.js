@@ -49,7 +49,7 @@ function setupTouch() {
 }
 (async () => {
   try {
-    fit(); addEventListener('resize', fit); const ld = $('ld'); await loadImages(p => ld.style.setProperty('--p', p * 100 + '%')); buildAux(); buildSprites(); buildExhaust(); for (const n of ['p8', 'b14', 'b28', 'k26', 'k44']) { for (const s in FSTY) if (s !== 'black' || n === 'p8') font(n, s); await new Promise(r => setTimeout(r)); } for (const t in THEMES) { roadTex(t); await new Promise(r => setTimeout(r)); } for (const k of ['start', 'finish', 'control', 'stage', 'record']) banner(k); for (const c of CK) for (const x of ['', '_b', '_c']) silSheet(IMG[c + x], '#fff'); OPT.q && (QL.v = OPT.q - 1); fit(); POST.init($('game')); setupTouch(); ld.remove(); SCR = S_Coin; requestAnimationFrame(frame);
+    fit(); addEventListener('resize', fit); const ld = $('ld'); await loadImages(p => ld.style.setProperty('--p', p * 100 + '%')); buildAux(); buildSprites(); buildExhaust(); buildCrashProps(); for (const n of ['p8', 'b14', 'b28', 'k26', 'k44']) { for (const s in FSTY) if (s !== 'black' || n === 'p8') font(n, s); await new Promise(r => setTimeout(r)); } for (const t in THEMES) { roadTex(t); await new Promise(r => setTimeout(r)); } for (const k of ['start', 'finish', 'control', 'stage', 'record']) banner(k); for (const c of CK) for (const x of ['', '_b', '_c']) silSheet(IMG[c + x], '#fff'); OPT.q && (QL.v = OPT.q - 1); fit(); POST.init($('game')); setupTouch(); ld.remove(); SCR = S_Coin; requestAnimationFrame(frame);
   } catch (e) { $('ld').textContent = 'No se pudo arrancar: ' + e.message; throw e; }
 })();
 // ganchos para pruebas automáticas

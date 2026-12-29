@@ -49,6 +49,14 @@ Con un cuarto de barra, tocá Turbo para un pique de 1,5 segundos. Con la barra 
 | La Yesi | Willy Infernal | La rueda deja fuego turquesa y fucsia y suelta cubiertas en llamas. |
 | Sargento Multa | Operativo Sorpresa | Se prenden las balizas y una mira identifica a cada rival que multaste. |
 
+### Impacto Brutal
+
+La velocidad al chocar determina la caída. Por debajo de 100 km/h saltan chispas y el piloto rebota. A partir de 100 km/h se comprime al golpear y la cámara se sacude. A los 200 km/h aparecen la onda expansiva y la explosión. Desde 300 km/h se suma un corte de historieta con cámara lenta. En pantalla dividida todos siguen jugando a velocidad normal.
+
+Cada piloto tiene sus propios objetos y sonidos. Tocá **Golpe** varias veces para levantarte antes. La barra debajo del aviso muestra cuánto te falta.
+
+Si una vecina sale volando y rebota contra otro vehículo o carrito, empieza el **efecto dominó**. Cada rebote suma 200 puntos más que el anterior, hasta cinco rebotes y 3.000 puntos antes del multiplicador. Un mismo blanco cuenta una sola vez por cadena.
+
 ## Para desarrollar
 
 JavaScript puro, sin librerías ni dependencias. `src/` se une en un solo HTML:
@@ -88,6 +96,7 @@ Si ya tenés un ejecutable de Chrome o Chromium, podés definir `CHROME_PATH` co
 | `npm test` | Teclado, multitáctil, tutorial, 13 trucos, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
 | `npm run test:runner` | Un arranque correcto debe devolver 0. Una excepción, un error de consola o una espera vencida deben devolver 1. |
 | `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección y prioridad frente a los combos. Verifica los carteles, sonidos, estelas, poderes y remates de Éxtasis, el turbo corto y la pantalla dividida. |
+| `node tools/impacto.mjs` | Comprueba las cuatro velocidades con cada piloto, los objetos, las protecciones, la recuperación, el juego en simultáneo y el puntaje del dominó. |
 | `node tools/touch.mjs` | Ejecuta sólo la prueba táctil. Los guiones de navegador en `tools/` aceptan una URL alternativa como primer argumento. |
 
 Las capturas quedan en `shots/`. Para reproducir otra secuencia de entradas, definí `CV2_SEED` con un número entero. La prueba de rendimiento controla que la carrera avance y los tiempos sean válidos. Para exigir un límite al percentil 95 del tiempo de lógica y dibujo, definí `CV2_P95_MS` en un equipo de referencia. Los FPS dependen del hardware.

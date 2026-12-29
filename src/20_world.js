@@ -72,13 +72,12 @@ function crash(r, why, from) {
   if (r.st === 'crash' || r.inv > 0 || r.done) return;
   if (r.ext > 0) return;
   if (r.casco) { r.casco = 0; r.inv = 1.2; r.v *= .6; r.flash = .25; hitFx(r.z, r.x, 1.4, 1, 3, r.v); debris(r.z, r.x, r.v, ['casco'], 1); say(r, '¡TE SALVÓ EL CASCO!', 'ice'); sfx('punch', r); shake(r, .6); hitstop(r, .08); return; }
-  r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.cvy = 6 + r.v * .07; r.crot = 0; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
-  boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7); spark(r, 14);
-  sfx('crash', r); sfx('explosion', r, .7); shake(r, 1); hitstop(r, .13);
+  r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
+  startImpact(r);
   if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); r.combo = 0; r.adr = Math.max(0, r.adr - 18);
   if (from && from !== r) { r.venge = from; if (from.venge === r) { from.venge = null; score(from, 5000, '¡VENGANZA!', 'red'); vo('venganza', from, 1); from.stat.veng = 1; }
     from.stat.ko++; score(from, 2500, '¡KO A ' + r.name + '!', 'fire'); adren(from, 25); combo(from, 3); if (from.human >= 0) say(from, '¡KO!', 'fire', 1); }
-  if (r.human >= 0) { SND.duck(.9); SND.rider(r, 'crash'); const v = view(r); v && (v.crashT = 1); }
+  if (r.human >= 0) { SND.duck(.9); SND.rider(r, 'crash'); }
   if (G.mode === 'inf') { r.lives--; if (r.lives <= 0) { r.dur = 2.4; } }
 }
 function hurt(r, dmg, from) { if (r.inv > 0 || r.st === 'crash' || r.ext > 0 || r.done) return false; r.hp -= dmg; r.flash = .15; r.hurtT = 1.2; if (r.hp <= 0) { r.hp = r.C.hp; crash(r, 'ko', from); return true; } return false; }
@@ -108,6 +107,7 @@ function hitLady(r, l, kicked) {
   shake(r, .34); hitstop(r, .045); r.lt = r.lt > 0 ? r.lt : 0; r.ln = r.lt > 0 ? (r.ln || 0) + 1 : 1; r.lt = 1.6; combo(r); adren(r, 7);
   const L = ['', '¡VIEJAZO!', '¡DOBLE VIEJA!', '¡TRIPLE VIEJA!', '¡CHUZA!', '¡GERIÁTRICO!']; score(r, 500 * r.ln, L[Math.min(5, r.ln)], r.ln > 2 ? 'pink' : 'gold');
   if (r.ln === 3) { say(r, '¡CHUZA DE VIEJAS!', 'pink', 1); vo('strike', r); sfx('crowd', r, .7); } else if (r.human >= 0 && rnd() < .6) SND.voice('v' + pick([1, 2, 3, 4, 5, 6, 8]), 0);
+  beginDomino(r, l);
 }
 function casi(r, o, gap) {
   const tight = gap < .55; r.stat.casi++; combo(r); adren(r, tight ? 15 : 9); score(r, tight ? 400 : 200, tight ? '¡POR UN PELO!' : '¡CASI CASI!', tight ? 'pink' : 'ice'); sfx('nearmiss', r, 1, rnd(.85, 1.2)); shake(r, tight ? .26 : .13); if (gap < .3 && G.humans.length === 1 && r.human >= 0) G.slowT = Math.max(G.slowT, .14); if (r.C.bici && rnd() < .35) sfx('bell', r, .8);
@@ -234,9 +234,9 @@ function stepRacer(r) {
   if (r.hurtT <= 0 || !r.hurtT) r.hp = Math.min(C.hp, r.hp + 5 * DT); r.alc = Math.max(0, r.alc - 2.2 * DT); r.bronca = Math.max(0, r.bronca - .035 * DT);
   if (R.state === 'cd') { r.v = 0; r.rev = clamp((r.rev || 0) + (I.up || I.b ? .8 : -1.4) * DT, 0, 1); if (I.pa) startAtk(r); I.pa = I.pb = I.pc = I.pj = I.pd = 0; if (r.rev > .3 && rnd() < .3) dust(r); return; }
   if (r.st === 'crash') {
-    r.t += DT; r.cv *= Math.pow(.32, DT); r.z = Math.min(r.z + r.cv * .55 * DT, tr.L - 50); r.cy += r.cvy * DT; r.cvy -= 19 * DT; if (r.cy < 0) { r.cy = 0; if (r.cvy < -3) { dust(r, 2); sfx('punch', r, .4, .7); } r.cvy *= -.45; r.cv *= .6; } r.crot += r.cvy * DT * .9 + r.cv * DT * .12; r.v = r.cv * .55;
+    r.t += DT; r.cv *= Math.pow(.32, DT); r.z = Math.min(r.z + r.cv * .55 * DT, tr.L - 50); r.cy += r.cvy * DT; r.cvy -= 19 * DT; if (r.cy < 0) { r.cy = 0; if (r.cvy < -3) impactLanding(r); r.cvy *= -.45; r.cv *= .6; } r.v = r.cv * .55;
     if (I.pa && r.human >= 0) { r.dur -= .09; r.flash = .05; } I.pa = I.pb = I.pc = I.pj = I.pd = 0;
-    if (r.t > r.dur) { if (inf && r.lives <= 0) { r.out = 1; return; } r.st = 'ride'; r.inv = 2.2; r.v = 26; r.x = clamp(r.x, -5, 5); r.vx = 0; r.hp = C.hp; r.lean = 0; r.y = 0; r.vy = 0; }
+    if (r.t > r.dur) { if (inf && r.lives <= 0) { r.out = 1; return; } r.st = 'ride'; r.impact = null; r.inv = 2.2; r.v = 26; r.x = clamp(r.x, -5, 5); r.vx = 0; r.hp = C.hp; r.lean = 0; r.y = 0; r.vy = 0; }
     return;
   }
   // velocidad objetivo
@@ -283,7 +283,11 @@ function stepRacer(r) {
         if (r.ext > 0) { if (!c.hitT) { c.hitT = 1.2; part({ z: c.z + 1, x: c.x, y: .6, vx: rnd(-9, 9), vy: rnd(9, 14), vz: r.v * .9, g: 19, life: 1.7, sp: (c.big ? 'trucks.' : 'cars.') + c.s, size: CARD[c.s], vr: rnd(-7, 7), rot: 0 }); boom(c.z, c.x, .3, 4.6); debris(c.z, c.x, r.v * .7, ['tacho', 'gomas', 'cono'], 5); score(r, 1500, '¡A LA CHATARRA!', 'pink'); combo(r, 2); sfx('explosion', r); shake(r, .6); c.dead = R.t + 6; } }
         else if (c.dead > R.t) { }
         else if (r.inv > 0) { }
-        else if (ad < hw - .12 && c.hitBy !== r.id) { crash(r, 'auto', r.lastT > 0 ? r.lastA : null); c.hitT = .6; return; }
+        else if (ad < hw - .12 && c.hitBy !== r.id) {
+          crash(r, 'auto', r.lastT > 0 ? r.lastA : null);
+          if (r.impact) r.impact.car = c;
+          c.hitT = .6; return;
+        }
         else if (!r.scr) { r.scr = .4; r.vx = sgn(dx) * 9; r.v *= .93; spark(r, 14, -sgn(dx)); sfx('screech', r, .7, 1.4); shake(r, .4); score(r, 150, '¡RASPÓN!', 'fire'); adren(r, 5); }
       }
     } else if (r.y >= ht - .55 && Math.abs(dz) < hl && ad < hw + .3 && !r.near.has(c)) { r.near.set(c, R.t); r.stat.saltos++; sfx(c.big ? 'bushorn' : 'horn', r, .6, 1.2); if (c.big) { r.stat.bondi = (r.stat.bondi || 0) + 1; score(r, 3000, '¡SALTASTE UN BONDI!', 'pink'); say(r, '¡BONDI SALTADO!', 'pink', 1); vo('bondi', r, 1); combo(r, 4); adren(r, 28); sfx('crowd', r, .7); } else { score(r, 600, '¡POR ARRIBA!', 'green'); combo(r); adren(r, 11); } }
@@ -333,7 +337,7 @@ function stepLadies() {
       let near = 0; for (const r of R.rs) { const d = l.z - r.z; if (d > 0 && d < 38 && Math.abs(r.x - l.x) < 3 && r.st !== 'crash') near = 1; }
       if (near && l.st === 'walk' && !l.mad && !l.fd) { l.fd = 1; if (rnd() < .5) l.st = 'fear'; } if (!near) { l.st = 'walk'; l.fd = 0; }
       if (l.st === 'walk') { l.x += l.d * l.sp * DT; if (l.x > 9.2) l.d = -1; if (l.x < -9.2) l.d = 1; }
-    } else if (l.st === 'fly') { if (l.pose > 0) { l.pose -= DT; l.vz = Math.max(l.vz, l.by.v * 1.03); l.vx *= .93; } l.x += l.vx * DT; l.y += l.vy * DT; l.z += l.vz * DT; l.vy -= 17 * DT; l.rot += l.vr * DT; if (l.y < 0) { l.y = 0; if (l.vy < -5) { l.vy *= -.42; l.vz *= .55; l.vx *= .5; part({ z: l.z, x: l.x, y: .1, vz: l.vz, life: .4, anim: ['fx.du0', 'fx.du1', 'fx.du2', 'fx.du3'], size: 1.8 }); } else { l.st = 'sit'; l.t = 0; l.rot = 0; l.x = clamp(l.x, -9, 9); } } }
+    } else if (l.st === 'fly') { if (l.pose > 0) { l.pose -= DT; l.vz = Math.max(l.vz, l.by.v * 1.03); l.vx *= .93; } l.x += l.vx * DT; l.y += l.vy * DT; l.z += l.vz * DT; l.vy -= 17 * DT; l.rot += l.vr * DT; stepDomino(l); if (l.y < 0) { l.y = 0; if (l.vy < -5) { l.vy *= -.42; l.vz *= .55; l.vx *= .5; part({ z: l.z, x: l.x, y: .1, vz: l.vz, life: .4, anim: ['fx.du0', 'fx.du1', 'fx.du2', 'fx.du3'], size: 1.8 }); } else { l.st = 'sit'; l.t = 0; l.rot = 0; l.x = clamp(l.x, -9, 9); } } }
     else if (l.st === 'sit' && l.t > 3.5) { l.st = 'walk'; l.fd = 0; }
     if (l.tmp && l.t > 22) R.ladies.splice(i, 1);
   }
