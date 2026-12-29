@@ -56,12 +56,34 @@ for (const [id, ch, stage, condition, extra] of [
   await frame(id);
 }
 
-await race('pana', 4);
-await until("CV2.G.time > 14 && CV2.G.humans[0].st === 'ride'", 1600);
-const slams = await ev('CV2.G.humans[0].stat.slams');
-await ev('Object.assign(CV2.G.humans[0], {y: 3, slam: 1, vy: -20, trick: 0})');
-await until(`CV2.G.humans[0].stat.slams > ${slams}`, 30, 'aplastón');
-await frame('a6');
+// El aplastón en el asfalto genera una onda. Sobre un auto lo destruye y
+// rebota. Separar los aterrizajes para que el tráfico no elija la aserción.
+for (const onCar of [false, true]) {
+  await ev(`(() => {
+    const c = CV2;
+    Object.assign(c.RUN, {players: [{ch: 'pana', dev: 'kb1'}], bots: [], mode: 'camp', stage: 4});
+    c.jump(c.S.S_Race);
+    const g = c.G;
+    Object.assign(g, {state: 'run', time: 18, ladies: [], throwers: []});
+    Object.assign(g.tr, {rows: [], objs: [], sets: []});
+    Object.assign(g.humans[0], {x: 0, z: 100, v: 62});
+    // El taxi se acerca a 15 m/s y llega al punto de caída en el cuadro 17.
+    if (${onCar}) g.tr.rows.push({s: 'taxi', x: 0, z0: 122, sw: 0, big: false});
+    c.KEY.Space = 1;
+  })()`);
+  await until('CV2.G.humans[0].y > 2', 30, 'salto previo al aplastón');
+  await ev('CV2.KEY.Space = 0; CV2.KEYQ.KeyS = 1');
+  if (onCar) {
+    await until('CV2.G.cars[0].dead > CV2.G.t', 30, 'aplastón sobre el taxi');
+    assert.ok(await ev('((r) => r.vy > 0 && r.stat.reb === 1 && !r.slam && !r.stat.slams)(CV2.G.humans[0])'),
+      'El taxi debe quedar destruido y el piloto debe rebotar');
+  } else {
+    await until('CV2.G.humans[0].stat.slams === 1', 30, 'aplastón en el asfalto');
+    assert.ok(await ev('((r) => r.y === 0 && r.wave > 0 && !r.slam && !r.stat.reb)(CV2.G.humans[0])'),
+      'El impacto en el asfalto debe generar una onda sin rebote');
+  }
+  await frame(onCar ? 'a6-taxi' : 'a6');
+}
 
 await ev(`CV2.S.S_Select.first = 'kb1'; CV2.jump(CV2.S.S_Select); CV2.PROF.xp = 900000`);
 await step(100);
