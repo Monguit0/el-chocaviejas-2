@@ -14,8 +14,8 @@ function stuntHUD(v) {
   const shift = OPT.shake ? ease.in(1-inn)+ease.in(out) : 0;
   const title = inAir ? TRK[key][0] : st.perfect ? '¡PERFECTO!' : st.ras ? '¡AL RAS!' : st.count >= 3 ? '¡TRIPLE!' : st.count === 2 ? '¡DOBLETE!' : TRK[key][0];
   const width = 196;
-  const x = Math.round(7-width*scale*shift);
-  const y = small ? (h<200 ? 63 : 105) : v.fm ? 51 : G.mode==='tut' ? 104 : 112;
+  const x = Math.round((v.fm && !small ? 58 : 7)-width*scale*shift);
+  const y = small ? (h<200 ? 71 : 110) : v.fm ? 57 : G.mode==='tut' ? 115 : 112;
   q.save();
   q.globalAlpha=(1-out)*inn;
   q.translate(x,y);q.scale(scale,scale);

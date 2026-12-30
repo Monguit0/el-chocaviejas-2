@@ -2249,7 +2249,19 @@ function drawHUD(v) {
   // globitos de puntaje
   v.pops.forEach((p, i) => { const k = p.t < .1 ? 1 + (1 - p.t / .1) * .8 : 1, y = h * (sm ? .26 : v.co && v.co.big ? .21 : .24) + (v.pops.length - 1 - i) * -13 - p.t * 10; if (p.t > .95 && (tm * 30 | 0) & 1) return; text(q, p.s, w / 2, y, big ? 'b14' : 'p8', p.sty, .5, k); });
   // cartelazo central
-  if (v.co && v.superT <= .18) { const c = v.co, D = c.big ? 1.7 : 1.2, inn = clamp(c.t / .13, 0, 1), out = clamp((c.t - D + .18) / .18, 0, 1); let fn = c.big ? 'k44' : big ? 'b28' : 'k26'; if (textW(c.s, fn) > w - 12) fn = textW(c.s, 'k26') > w - 12 ? 'b14' : 'k26'; if (textW(c.s, fn) > w - 8) fn = 'p8'; const k = lerp(3.2, 1, ease.out(inn)) * (1 + out * .4), sx = c.t < .25 ? rnd(-3, 3) : 0; q.globalAlpha = 1 - out; if (c.big && inn >= 1 && out <= 0) { q.fillStyle = 'rgba(11,8,32,.55)'; para(q, -20, h * .3 - 6, w + 40, fn === 'k44' ? 48 : 32, .3); } text(q, c.s, w / 2 + sx + out * 80, h * .3 + (c.big ? 0 : 4), fn, c.sty, .5, k); q.globalAlpha = 1; }
+  if (v.co && v.superT <= .18 && r.stunts && !demo && r.human >= 0) {
+    // Reubicar el anuncio de puesto o turbo durante el vuelo.
+    // El centro queda libre para ver el giro y el carril de caída.
+    const c = v.co, font = big ? 'b14' : 'p8', width = textW(c.s,font);
+    const scale = Math.min(1, w*.43 / width);
+    const top = sm ? 26 : tut ? 91 : tc ? 75 : 52;
+    const bw = Math.ceil(width*scale) + 12, bh = big ? 20 : 14;
+    q.save();
+    q.globalAlpha = clamp(((c.big ? 1.7 : 1.2)-c.t)*7,0,1);
+    box(q,(w-bw)/2,top,bw,bh,'#100825','#715589',.18);
+    text(q,c.s,w/2,top+3,font,c.sty,.5,scale);
+    q.restore();
+  } else if (v.co && v.superT <= .18) { const c = v.co, D = c.big ? 1.7 : 1.2, inn = clamp(c.t / .13, 0, 1), out = clamp((c.t - D + .18) / .18, 0, 1); let fn = c.big ? 'k44' : big ? 'b28' : 'k26'; if (textW(c.s, fn) > w - 12) fn = textW(c.s, 'k26') > w - 12 ? 'b14' : 'k26'; if (textW(c.s, fn) > w - 8) fn = 'p8'; const k = lerp(3.2, 1, ease.out(inn)) * (1 + out * .4), sx = c.t < .25 ? rnd(-3, 3) : 0; q.globalAlpha = 1 - out; if (c.big && inn >= 1 && out <= 0) { q.fillStyle = 'rgba(11,8,32,.55)'; para(q, -20, h * .3 - 6, w + 40, fn === 'k44' ? 48 : 32, .3); } text(q, c.s, w / 2 + sx + out * 80, h * .3 + (c.big ? 0 : 4), fn, c.sty, .5, k); q.globalAlpha = 1; }
   // ayuda de teclas en el primer barrio
   if (big && !demo && G.humans.length === 1 && !tut && (inf || G.tr.def.theme === 1) && G.time < 17 && !(G.time > 15.5 && (tm * 12 | 0) & 1)) { const t = touchOn, L = G.time < 4 ? (t ? 'DEDO IZQUIERDO: DOBLAR · ARRIBA: WILLY · ABAJO: FRENO' : 'ESPACIO: SALTAR · CAÉ ARRIBA DE LOS AUTOS PARA REBOTAR') : G.time < 8 ? (t ? 'SALTO: ESQUIVÁ AUTOS O REBOTÁ EN EL TECHO' : 'MANTENÉ ARRIBA: WILLY · WILLY + ESPACIO: SÚPER SALTO') : G.time < 12 ? (t ? 'EN EL AIRE: GOLPE O ÍTEM + DIRECCIÓN = TRUCOS' : 'EN EL AIRE: F O H + DIRECCIÓN = 13 TRUCOS · ABAJO: APLASTÓN') : (t ? 'GOLPE · TURBO · ÍTEM' : 'G O X: TURBO · F O Z: GOLPE · H O C: ÍTEM'); q.fillStyle = 'rgba(11,8,32,.8)'; const tw = textW(L, 'p8') + 20; const hy = tc ? 56 : 26; q.fillRect(w / 2 - tw / 2, hy, tw, 16); text(q, L, w / 2, hy + 4, 'p8', 'white', .5); }
   if (tut && G.state === 'run' && TUT[G.ts || 0] && !r.done) { const i = G.ts || 0, T0 = TUT[i], T = { a: T0.a, k: touchOn ? T0.t : T0.k }, w1 = Math.max(textW(T.a, 'p8'), textW(T.k, 'p8')) + 32, x = w / 2 - w1 / 2; box(q, x, 40, w1, 46, 'rgba(20,10,70,.9)', G.tw > 0 ? '#8dff5a' : '#ffd23a'); text(q, T.a, w / 2, 49, 'p8', 'white', .5); text(q, T.k, w / 2, 68, 'p8', G.tw > 0 ? 'green' : 'gold', .5); for (let j = 0; j < TUT.length; j++) { q.fillStyle = '#0b0820'; q.fillRect(w / 2 - 65 + j * 16, 24, 13, 8); q.fillStyle = j < i || (j === i && G.tw > 0) ? '#8dff5a' : j === i ? '#ffd23a' : '#4a4878'; q.fillRect(w / 2 - 64 + j * 16, 25, 11, 6); } }
@@ -2662,8 +2674,8 @@ function stuntHUD(v) {
   const shift = OPT.shake ? ease.in(1-inn)+ease.in(out) : 0;
   const title = inAir ? TRK[key][0] : st.perfect ? '¡PERFECTO!' : st.ras ? '¡AL RAS!' : st.count >= 3 ? '¡TRIPLE!' : st.count === 2 ? '¡DOBLETE!' : TRK[key][0];
   const width = 196;
-  const x = Math.round(7-width*scale*shift);
-  const y = small ? (h<200 ? 63 : 105) : v.fm ? 51 : G.mode==='tut' ? 104 : 112;
+  const x = Math.round((v.fm && !small ? 58 : 7)-width*scale*shift);
+  const y = small ? (h<200 ? 71 : 110) : v.fm ? 57 : G.mode==='tut' ? 115 : 112;
   q.save();
   q.globalAlpha=(1-out)*inn;
   q.translate(x,y);q.scale(scale,scale);
