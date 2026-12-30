@@ -4,6 +4,8 @@
 const [CV, g] = mkc(W, H); const AUX = {};
 function buildAux() {
   buildPizzaFX();
+  buildCrashProps();
+  CrashArt.build();
   buildTrailFX();
   let [c, q] = mkc(96, 24); for (let y = 0; y < 24; y++) for (let x = 0; x < 96; x++) { const d = Math.hypot((x - 48) / 48, (y - 12) / 12); if (d < .82 || (d < 1 && (x + y) & 1)) { q.fillStyle = 'rgba(8,0,24,.5)'; q.fillRect(x, y, 1, 1); } } AUX.sh = c;
   const glow = (n, col) => { const [c, q] = mkc(64, 64); for (let r = 8; r > 0; r--) { q.globalAlpha = .09 + (8 - r) * .03; q.fillStyle = col; q.beginPath(); q.arc(32, 32, r * 4, 0, TAU); q.fill(); } AUX[n] = c; };
@@ -24,6 +26,7 @@ function banner(kind) {
 class View {
   constructor(r, x, y, w, h) {
     this.r = r; this.X = x; this.Y = y; this.w = w; this.h = h; [this.c, this.g] = mkc(w, h); this.cx = r.x * .8; this.trauma = 0; this.pops = []; this.co = null; this.bgx = 0; this.t = 0; this.f = 1; this.zoomT = 0; this.superT = 0; this.n = 0; this.sh = [0, 0]; this.shown = 0;
+    if (r.human >= 0) CrashArt.outline(r);
     const small = h < 200; this.k = w >= 600 ? (small ? 34 : 53) : (small ? 27 : 38); this.F0 = w >= 600 ? (small ? 215 : 360) : (small ? 170 : 290); this.hy = h * (small ? .40 : .45); this.gy = h * (small ? .93 : .915); this.camH = (this.gy - this.hy) / this.k;
     this.SX = new Float32Array(120); this.SY = new Float32Array(120); this.SC = new Float32Array(120);
   }
@@ -59,7 +62,9 @@ class View {
       clip = Math.max(0, Math.min(clip, top));
     }
     if (clip > H0 - 40) { const gr = q.createLinearGradient(0, clip - 9, 0, clip + h * .07); gr.addColorStop(0, T.fog + '00'); gr.addColorStop(.35, T.fog + '90'); gr.addColorStop(1, T.fog + '00'); q.fillStyle = gr; q.fillRect(0, clip - 9, w, h * .07 + 9); }
-    this.sprites(q, S, b, N); this.over(q, w, h, T);
+    this.sprites(q, S, b, N);
+    if (r.crashFX && !r.out) CrashArt.draw(this, q, r);
+    this.over(q, w, h, T);
   }
   bill(q, sp, p, hm, o = {}) { // cartel: hm = alto en metros
     let sc = hm * p.s / (o.ref || sp.h), wpx = sp.w * sc, hpx = sp.h * sc; if (wpx < 1) return; const x = p.x - (o.flip ? sp.w - sp.ax : sp.ax) * sc; if (x > this.w || x + wpx < 0) return; let y = p.y - hpx, sh = sp.h, dh = hpx; if (p.y > p.clip + .5 && !o.nc) { const cut = p.y - p.clip; if (cut >= hpx) return; dh -= cut; sh = Math.max(1, sp.h * dh / hpx); }
@@ -83,7 +88,7 @@ class View {
     for (const c of G.carsNear(this.cz, N * SEG)) if (!(c.dead > tm)) push(c.z, () => { const p = this.proj(c.z, c.x, 0); if (!p) return; const sp = SPR[(c.big ? 'trucks.' : 'cars.') + c.s], hm = CARD[c.s] * K, sc = hm / sp.h; if (p.Z < 90) this.shadow(q, p, sp.w * sc * 1.08); const by = Math.sin(tm * 21 + c.z0) * .015; p.y -= by * p.s; if (c.sq > 0) { const k = Math.sin(Math.max(0, c.sq) * 22) * c.sq; q.save(); q.translate(p.x, p.y); q.scale(1 + k * .7, 1 - Math.abs(k) - c.sq * .5); q.translate(-p.x, -p.y); this.bill(q, sp, p, hm, { nr: 1, nc: 1 }); q.restore(); } else this.bill(q, sp, p, hm, { rot: c.hitT > 0 ? Math.sin(c.hitT * 40) * .05 : 0, piv: 0 }); if (p.Z < 170 && p.y - .8 * p.s < p.clip) { const hw = sp.w * sc * .36, yy = p.y - (c.big ? .95 : .78) * p.s, r = (T.night ? 1.5 : T.storm ? 1.1 : .7) * p.s * (.9 + Math.random() * .1); this.glow(q, 'gw', p.x - hw * p.s, yy, r, T.night ? .9 : .5); this.glow(q, 'gw', p.x + hw * p.s, yy, r, T.night ? .9 : .5); } if (c.s === 'police' && p.Z < 140) { const k = (tm * 8 | 0) & 1; this.glow(q, k ? 'gr' : 'gc', p.x + (k ? -1 : 1) * .4 * p.s, p.y - hm * p.s, 1.6 * p.s, .8); } });
     for (const l of G.ladies) push(l.z, () => this.lady(q, l, K)); for (const t of G.throwers) push(t.z, () => { const p = this.proj(t.z, t.x, 0); if (!p) return; const f = t.anim > 0 ? 'throw' : 'fear', sp = SPR[t.k + (t.anim > 0 ? '.throw' : '.w0')]; this.shadow(q, p, 1.2); this.bill(q, sp, p, (sp.h / SPR[t.k + '.w0'].h) * 2.1 * 1.15, { flip: t.x < 0 }); if (p.Z < 90 && !(t.anim > 0)) this.glow(q, 'gr', p.x, p.y - 2.9 * p.s, .5 * p.s, .5 + Math.sin(tm * 10) * .4); });
     for (const s of G.shots) push(s.z, () => { const p = this.proj(s.z, s.x, s.y); if (!p) return; const g0 = this.proj(s.z, s.x, 0); g0 && this.shadow(q, g0, .8, .7); if (isFiveStarPizza(s)) return drawFivePizza(this, q, s, p); if (s.fruitFX) fruitStreak(q, s, p); this.bill(q, SPR['items.' + s.k], p, s.lady ? .95 : s.k === 'pizza' ? .7 : 1, { rot: s.k === 'pizza' ? Math.sin(s.rot) * .5 : s.rot, nr: 1 }); this.glow(q, s.lady ? 'gr' : 'gy', p.x, p.y - .4 * p.s, .9 * p.s, .5); });
-    for (const o of G.parts) push(o.z, () => { const p = this.proj(o.z, o.x, o.y); if (!p || p.y - p.s > p.clip) return; if (o.trailFX) return drawTrailPart(this, q, o, p); if (o.pizzaFX) return drawPizzaPart(this, q, o, p); if (o.dot) { const s = Math.max(1, o.size * p.s); q.fillStyle = o.dot; q.fillRect(p.x - s / 2 | 0, p.y - s / 2 | 0, Math.ceil(s), Math.ceil(s)); return; } const sp = SPR[o.anim ? o.anim[Math.min(o.anim.length - 1, o.t / o.life * o.anim.length | 0)] : o.sp]; if (!sp) return; const e = o.grow ? .5 + ease.out(o.t / o.life) * .7 : 1, ref = o.anim ? SPR[o.anim[1]].h : sp.h; q.globalAlpha = o.life - o.t < .15 && !o.anim ? .6 : 1; drawC(q, sp, p.x, p.y - (o.anim ? sp.h / ref * o.size * p.s * .42 : 0), o.size * e * p.s / ref, o.rot); q.globalAlpha = 1; });
+    for (const o of G.parts) push(o.z, () => { if (o.crashOwner === this.r && this.r.crashFX) return; const p = this.proj(o.z, o.x, o.y); if (!p || p.y - p.s > p.clip) return; if (o.trailFX) return drawTrailPart(this, q, o, p); if (o.pizzaFX) return drawPizzaPart(this, q, o, p); if (o.dot) { const s = Math.max(1, o.size * p.s); q.fillStyle = o.dot; q.fillRect(p.x - s / 2 | 0, p.y - s / 2 | 0, Math.ceil(s), Math.ceil(s)); return; } const sp = SPR[o.anim ? o.anim[Math.min(o.anim.length - 1, o.t / o.life * o.anim.length | 0)] : o.sp]; if (!sp) return; const e = o.grow ? .5 + ease.out(o.t / o.life) * .7 : 1, ref = o.anim ? SPR[o.anim[1]].h : sp.h; q.globalAlpha = o.life - o.t < .15 && !o.anim ? .6 : 1; drawC(q, sp, p.x, p.y - (o.anim ? sp.h / ref * o.size * p.s * .42 : 0), o.size * e * p.s / ref, o.rot); q.globalAlpha = 1; });
     for (const r of G.rs) push(r.z + (r === this.r ? .01 : 0), () => this.racer(q, r));
     L.sort((a, b) => b[0] - a[0]); for (const l of L) l[1]();
   }
@@ -96,6 +101,7 @@ class View {
   }
   racer(q, r) {
     if (r.out) return; const me = r === this.r, K = 1.25, tm = G.t, ref = 127; let f = 'ride', flip = false, rot = 0; const pit = r.pitch || 0; const p = this.proj(r.z, r.x, r.y); if (!p) return; const g0 = r.y > 0 ? this.proj(r.z, r.x, 0) : p, hm = RH * K, sc = hm * p.s / ref; const S = n => chS(r.ch, n, r.col);
+    if (me && r.crashFX) return;
     if (r.st === 'crash') { const c = this.proj(r.z, r.x + Math.sin(r.crot) * .3, r.cy); this.shadow(q, g0, 1.6); drawC(q, r.flash > 0 ? sil(S('crash'), '#fff') : S('crash'), c.x, c.y - .85 * p.s, sc, r.cy < .02 && Math.abs(r.cvy) < 1 ? -1.35 : r.crot * 2.2); return; }
     if (me && r.human >= 0 && r.combo && !r.done && !r.ext && G.mode !== 'tut') comboFX.rider(this, p, g0);
     this.shadow(q, g0, r.ch === 'norma' ? 1.7 : 1.25, r.y > 2 ? .5 : 1);
@@ -137,7 +143,8 @@ class View {
     const sp = clamp((r.v - 58) / 34, 0, 1); if (sp > .05 && r.st !== 'crash') { q.strokeStyle = r.ext > 0 ? r.ch === 'rappi' ? 'rgba(255,220,65,.75)' : SUPER_STYLE[r.ch].colors[OPT.flash ? tm * 6 & 1 : 0] + 'bf' : 'rgba(255,255,255,.55)'; q.lineWidth = w > 400 ? 2 : 1; q.beginPath(); const cx = w / 2, cy = this.H0 + 14; for (let i = 0; i < 26 * sp; i++) { const a = rnd(TAU), R1 = Math.hypot(w, h) * rnd(.3, .5), R2 = R1 * rnd(1.12, 1.45); q.moveTo(cx + Math.cos(a) * R1, cy + Math.sin(a) * R1 * .72); q.lineTo(cx + Math.cos(a) * R2, cy + Math.sin(a) * R2 * .72); } q.stroke(); }
     if (r.alc > 45) { const k = clamp((r.alc - 45) / 55, 0, 1); q.globalAlpha = .3 * k; q.drawImage(this.c, Math.sin(tm * 2.1) * 9 * k, Math.cos(tm * 1.7) * 5 * k); q.globalAlpha = 1; }
     if (r.ext > 0 && OPT.flash) { q.globalCompositeOperation = 'overlay'; q.fillStyle = r.ch === 'rappi' ? 'rgba(255,163,30,.15)' : SUPER_STYLE[r.ch].colors[0] + '1e'; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'source-over'; }
-    if (r.st === 'crash' && r.t < .1) { q.fillStyle = `rgba(255,255,255,${OPT.flash ? .75 : .2})`; q.fillRect(0, 0, w, h); }
+    if (r.crashFX) CrashArt.flash(q, r.crashFX.frame, w, h);
+    else if (r.st === 'crash' && r.t < .1) { q.fillStyle = `rgba(255,255,255,${OPT.flash ? .75 : .2})`; q.fillRect(0, 0, w, h); }
     if (r.ext > 0 || r.st === 'crash') q.drawImage(AUX.vig, 0, 0, w, h);
   }
 }

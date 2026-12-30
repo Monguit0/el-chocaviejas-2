@@ -14,6 +14,7 @@ const SND = {
     const dec = k => { let u; if (Uint8Array.fromBase64) u = Uint8Array.fromBase64(ASSETS.snd[k]); else { const b = atob(ASSETS.snd[k]); u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); } return new Promise(ok => { const done = B => { if (B) this.buf[k] = B; ok(); }; const p = ac.decodeAudioData(u.buffer, done, () => done()); p && p.catch && p.catch(() => done()); }); };
     (async () => { const w = this.want; if (w && ASSETS.snd[w]) { await dec(w); this.want === w && this.music(w, 1); } for (let i = 0; i < first.length; i += 8) await Promise.all(first.slice(i, i + 8).map(dec)); this.ready = true; for (const m of mus) if (!this.buf[m]) { await dec(m); if (this.want === m && !(this.cur && this.cur.k === m)) this.music(m, 1); } })();
     const n = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noise = n;
+    prepareCrashAudio();
   },
   vol() { if (!this.ac) return; this.mg.gain.value = Math.pow(OPT.music / 10, 1.5) * .62; this.sg.gain.value = Math.pow(OPT.sfx / 10, 1.5) * .85; this.vg.gain.value = Math.pow(OPT.sfx / 10, 1.3) * 1.15; },
   play(k, v = 1, rate = 1, human) {

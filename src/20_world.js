@@ -59,8 +59,8 @@ const mkLady = (z, x, k, dir) => ({ z, x, y: 0, vx: 0, vy: 0, vz: 0, k, d: dir |
 function part(o) { if (G.parts.length < 420) G.parts.push(Object.assign({ x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, g: 0, life: .5, t: 0, size: .4, rot: 0, vr: 0 }, o)); }
 function boom(z, x, y, size = 3.4) { part({ z, x, y, vz: 0, life: .5, anim: ['fx.ex0', 'fx.ex1', 'fx.ex2', 'fx.ex3'], size }); }
 function spark(r, n, side = 0, col = '#ffd24a') { for (let i = 0; i < n; i++) part({ z: r.z + rnd(-.3, .5), x: r.x + side * .5, y: rnd(.2, .9), vx: side * rnd(1, 7) + rnd(-2, 2), vy: rnd(1, 6), vz: r.v * rnd(.55, 1), g: 16, life: rnd(.2, .5), dot: col, size: rnd(.05, .13) }); }
-function dust(r, n = 1) { for (let i = 0; i < n; i++) part({ z: r.z - .3, x: r.x + rnd(-.3, .3), y: .1, vz: r.v * .5, vy: rnd(.4, 1.4), life: .45, anim: ['fx.du0', 'fx.du1', 'fx.du2', 'fx.du3'], size: rnd(.7, 1.3) }); }
-function debris(z, x, v, list, n) { for (let i = 0; i < n; i++) part({ z, x: x + rnd(-.5, .5), y: rnd(.6, 1.8), vx: rnd(-6, 6), vy: rnd(4, 11), vz: v * rnd(.4, 1.05), g: 20, life: rnd(.8, 1.4), sp: 'items.' + pick(list), size: rnd(.35, .6), rot: rnd(6), vr: rnd(-14, 14) }); }
+function dust(r, n = 1, crashOwner) { for (let i = 0; i < n; i++) part({ crashOwner, z: r.z - .3, x: r.x + rnd(-.3, .3), y: .1, vz: r.v * .5, vy: rnd(.4, 1.4), life: .45, anim: ['fx.du0', 'fx.du1', 'fx.du2', 'fx.du3'], size: rnd(.7, 1.3) }); }
+function debris(z, x, v, list, n, crashOwner) { for (let i = 0; i < n; i++) part({ crashOwner, z, x: x + rnd(-.5, .5), y: rnd(.6, 1.8), vx: rnd(-6, 6), vy: rnd(4, 11), vz: v * rnd(.4, 1.05), g: 20, life: rnd(.8, 1.4), sp: 'items.' + pick(list), size: rnd(.35, .6), rot: rnd(6), vr: rnd(-14, 14) }); }
 function hitFx(z, x, y, k = 0, size = 2.2, v = 0) { part({ z: z - .2, x, y, vz: v, life: .2, sp: 'fx.hit' + k, size, grow: 1 }); }
 
 /* ---------- puntaje, combo, adrenalina ---------- */
@@ -68,18 +68,34 @@ function score(r, pts, label, sty) { const p = Math.round(pts * r.mult * (r.huma
 function adren(r, a) { if (r.ext > 0) return; const b = r.adr; r.adr = clamp(r.adr + a * r.C.adr * (r.human < 0 ? .42 : 1), 0, 100); if (b < 100 && r.adr >= 100 && r.human >= 0) { say(r, '¡ÉXTASIS LISTO!', 'pink'); SND.play('powerup', .7); } }
 function hitstop(r, t) { if (G.humans.length <= 1 && r.human >= 0) G.hs = Math.max(G.hs, t); }
 
-function crash(r, why, from) {
+// En las otras cámaras se ven los objetos y el polvo a su distancia real.
+// El primer plano sólo aparece en la vista del piloto que chocó.
+function startCrashFX(r, obstacle, from) {
+  const source = obstacle || from;
+  const dx = source ? r.x - source.x : r.vx;
+  const side = dx < 0 ? -1 : 1;
+  const heavy = !!obstacle?.big;
+  r.crashFX = { frame: 0, side, heavy, fast: r.cv > 72, bounce: -1 };
+  playCrashImpact(r, side, heavy);
+}
+function tickCrashFX(r) {
+  const fx = r.crashFX;
+  if (!fx) return;
+  if (++fx.frame === 38) playCrashWheel(r, fx.side);
+  if (fx.bounce >= 0) fx.bounce++;
+}
+function crash(r, why, from, obstacle) {
   if (r.st === 'crash' || r.inv > 0 || r.done) return;
   if (r.ext > 0) return;
   if (r.casco) { r.casco = 0; r.inv = 1.2; r.v *= .6; r.flash = .25; hitFx(r.z, r.x, 1.4, 1, 3, r.v); debris(r.z, r.x, r.v, ['casco'], 1); say(r, '¡TE SALVÓ EL CASCO!', 'ice'); sfx('punch', r); shake(r, .6); hitstop(r, .08); return; }
   resetStunts(r);
   r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.cvy = 6 + r.v * .07; r.crot = 0; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
-  boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7); spark(r, 14);
+  boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7, r); spark(r, 14);
   sfx('crash', r); sfx('explosion', r, .7); shake(r, 1); hitstop(r, .13);
   if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); breakCombo(r); r.adr = Math.max(0, r.adr - 18);
   if (from && from !== r) { r.venge = from; if (from.venge === r) { from.venge = null; score(from, 5000, '¡VENGANZA!', 'red'); vo('venganza', from, 1); from.stat.veng = 1; }
     from.stat.ko++; score(from, 2500, '¡KO A ' + r.name + '!', 'fire'); adren(from, 25); combo(from, 3); if (from.human >= 0) say(from, '¡KO!', 'fire', 1); }
-  if (r.human >= 0) { SND.duck(.9); SND.rider(r, 'crash'); const v = view(r); v && (v.crashT = 1); }
+  if (r.human >= 0) { startCrashFX(r, obstacle, from); SND.duck(.9); SND.rider(r, 'crash'); const v = view(r); v && (v.crashT = 1); }
   if (G.mode === 'inf') { r.lives--; if (r.lives <= 0) { r.dur = 2.4; } }
 }
 function hurt(r, dmg, from) { if (r.inv > 0 || r.st === 'crash' || r.ext > 0 || r.done) return false; r.hp -= dmg; r.flash = .15; r.hurtT = 1.2; if (r.hp <= 0) { r.hp = r.C.hp; crash(r, 'ko', from); return true; } return false; }
@@ -200,8 +216,15 @@ function think(r) {
 
 /* ---------- paso de simulación ---------- */
 function stepRace() {
-  const R = G; if (R.hs > 0) { R.hs -= DT; return; }
+  const R = G;
+  // Las chispas siguen durante la pausa de impacto, pero no en la pausa del menú.
+  if (R.hs > 0) {
+    R.hs -= DT;
+    for (const r of R.humans) tickCrashFX(r);
+    return;
+  }
   if (R.slowT > 0) { R.slowT -= DT; if ((R.sk = !R.sk)) return; }
+  for (const r of R.humans) tickCrashFX(r);
   R.t += DT; const tr = R.tr, L = tr.L;
   R.leadHuman = R.humans.length ? R.humans.reduce((a, b) => a.z > b.z ? a : b) : null;
   if (R.state === 'cd') { R.cd -= DT; const n = Math.ceil(R.cd - .6); if (n !== R.cdN && n >= 0 && n <= 3) { R.cdN = n; if (!R.demo) { SND.play(n ? 'beep' : 'go', .9); vo(['ya', 'uno', 'dos', 'tres'][n], null, 2); } if (n === 0) { R.state = 'run'; R.goT = 1.1; for (const r of R.rs) { if (r.human >= 0 && r.rev > .55 && r.rev < .95) { r.v = 40; r.turbo = 1.2; say(r, '¡LARGADA PERFECTA!', 'gold'); sfx('turbo', r); score(r, 1000); } else r.v = 8; } } } }
@@ -237,9 +260,19 @@ function stepRacer(r) {
   if (r.hurtT <= 0 || !r.hurtT) r.hp = Math.min(C.hp, r.hp + 5 * DT); r.alc = Math.max(0, r.alc - 2.2 * DT); r.bronca = Math.max(0, r.bronca - .035 * DT);
   if (R.state === 'cd') { r.v = 0; r.rev = clamp((r.rev || 0) + (I.up || I.b ? .8 : -1.4) * DT, 0, 1); if (I.pa) startAtk(r); I.pa = I.pb = I.pc = I.pj = I.pd = 0; if (r.rev > .3 && rnd() < .3) dust(r); return; }
   if (r.st === 'crash') {
-    r.t += DT; r.cv *= Math.pow(.32, DT); r.z = Math.min(r.z + r.cv * .55 * DT, tr.L - 50); r.cy += r.cvy * DT; r.cvy -= 19 * DT; if (r.cy < 0) { r.cy = 0; if (r.cvy < -3) { dust(r, 2); sfx('punch', r, .4, .7); } r.cvy *= -.45; r.cv *= .6; } r.crot += r.cvy * DT * .9 + r.cv * DT * .12; r.v = r.cv * .55;
+    r.t += DT; r.cv *= Math.pow(.32, DT); r.z = Math.min(r.z + r.cv * .55 * DT, tr.L - 50); r.cy += r.cvy * DT; r.cvy -= 19 * DT; if (r.cy < 0) {
+      r.cy = 0;
+      if (r.cvy < -3) {
+        const first = r.crashFX?.bounce === -1;
+        dust(r, 2, first ? r : undefined);
+        sfx('punch', r, .4, .7);
+        if (first) { r.crashFX.bounce = 0; playCrashBounce(r, r.crashFX.side); }
+      }
+      r.cvy *= -.45; r.cv *= .6;
+    }
+    r.crot += r.cvy * DT * .9 + r.cv * DT * .12; r.v = r.cv * .55;
     if (I.pa && r.human >= 0) { r.dur -= .09; r.flash = .05; } I.pa = I.pb = I.pc = I.pj = I.pd = 0;
-    if (r.t > r.dur) { if (inf && r.lives <= 0) { r.out = 1; return; } r.st = 'ride'; r.inv = 2.2; r.v = 26; r.x = clamp(r.x, -5, 5); r.vx = 0; r.hp = C.hp; r.lean = 0; r.y = 0; r.vy = 0; }
+    if (r.t > r.dur) { r.crashFX = null; if (inf && r.lives <= 0) { r.out = 1; return; } r.st = 'ride'; r.inv = 2.2; r.v = 26; r.x = clamp(r.x, -5, 5); r.vx = 0; r.hp = C.hp; r.lean = 0; r.y = 0; r.vy = 0; }
     return;
   }
   // velocidad objetivo
@@ -287,7 +320,7 @@ function stepRacer(r) {
         if (r.ext > 0) { if (!c.hitT) { c.hitT = 1.2; part({ z: c.z + 1, x: c.x, y: .6, vx: rnd(-9, 9), vy: rnd(9, 14), vz: r.v * .9, g: 19, life: 1.7, sp: (c.big ? 'trucks.' : 'cars.') + c.s, size: CARD[c.s], vr: rnd(-7, 7), rot: 0 }); boom(c.z, c.x, .3, 4.6); debris(c.z, c.x, r.v * .7, ['tacho', 'gomas', 'cono'], 5); score(r, 1500, '¡A LA CHATARRA!', 'pink'); combo(r, 2); sfx('explosion', r); shake(r, .6); c.dead = R.t + 6; } }
         else if (c.dead > R.t) { }
         else if (r.inv > 0) { }
-        else if (ad < hw - .12 && c.hitBy !== r.id) { crash(r, 'auto', r.lastT > 0 ? r.lastA : null); c.hitT = .6; return; }
+        else if (ad < hw - .12 && c.hitBy !== r.id) { crash(r, 'auto', r.lastT > 0 ? r.lastA : null, c); c.hitT = .6; return; }
         else if (!r.scr) { r.scr = .4; r.vx = sgn(dx) * 9; r.v *= .93; spark(r, 14, -sgn(dx)); sfx('screech', r, .7, 1.4); shake(r, .4); score(r, 150, '¡RASPÓN!', 'fire'); adren(r, 5); }
       }
     } else if (r.y >= ht - .55 && Math.abs(dz) < hl && ad < hw + .3 && !r.near.has(c)) { r.near.set(c, R.t); r.stat.saltos++; sfx(c.big ? 'bushorn' : 'horn', r, .6, 1.2); if (c.big) { r.stat.bondi = (r.stat.bondi || 0) + 1; score(r, 3000, '¡SALTASTE UN BONDI!', 'pink'); say(r, '¡BONDI SALTADO!', 'pink', 1); vo('bondi', r, 1); combo(r, 4); adren(r, 28); sfx('crowd', r, .7); } else { score(r, 600, '¡POR ARRIBA!', 'green'); combo(r); adren(r, 11); } }
@@ -312,7 +345,7 @@ function stepRacer(r) {
     else if (r.y > .6) { if ((o.t === 'barrier' || o.t === 'gomas') && !r.near.has(o)) { r.near.set(o, R.t); score(r, 400, '¡SALTADO!', 'green'); combo(r); adren(r, 7); } continue; }
     else if (o.t === 'cono' || o.t === 'tacho' || o.t === 'verdura') { if (ad > .85) continue; o.off = R.t + 12; part({ z: r.z + 1, x: o.x, y: .6, vx: rnd(-7, 7), vy: rnd(6, 11), vz: r.v * 1.1, g: 20, life: 1.2, sp: 'items.' + o.t, size: .9, vr: rnd(-14, 14) }); r.v *= .97; score(r, 50); adren(r, 2); sfx(o.t === 'verdura' ? 'splat' : 'trolley', r, .5, 1.5); shake(r, .15); }
     else if (o.t === 'pothole') { if (r.pit || ad > .9) continue; o.hit = R.t; r.pit = 1; setTimeout(() => r.pit = 0, 500); if (r.ext <= 0) { r.v *= .8; r.vx += rnd(-7, 7); r.pitch = 0; } shake(r, .5); sfx('punch', r, .7, .6); pop(r, '¡BACHE!', 'red'); dust(r, 3); }
-    else if (o.t === 'barrier' || o.t === 'gomas') { if (ad > 1.05) continue; if (r.ext > 0) { o.off = R.t + 9; boom(z, o.x, 0, 3); score(r, 400, '¡PARTIDO AL MEDIO!', 'pink'); continue; } if (r.inv > 0) continue; o.off = R.t + 4; crash(r, o.t); return; }
+    else if (o.t === 'barrier' || o.t === 'gomas') { if (ad > 1.05) continue; if (r.ext > 0) { o.off = R.t + 9; boom(z, o.x, 0, 3); score(r, 400, '¡PARTIDO AL MEDIO!', 'pink'); continue; } if (r.inv > 0) continue; o.off = R.t + 4; crash(r, o.t, null, o); return; }
   }
   for (const d of R.drops) if (d.t > .35 && Math.abs(d.z - r.z) < 1.5 && Math.abs(d.x - r.x) < (d.small ? .7 : .85) && r.y < .7 && !(d.by === r && d.t < 1.5)) { if (r.inv > 0 || r.ext > 0) { d.dead = 1; continue; } d.dead = 1; if (d.k === 'banana') { r.stun = .85; r.v *= .55; r.spin = 1; r.vx += rnd(-8, 8); sfx('screech', r); say(r, '¡BANANAZO!', 'gold'); hurt(r, 15, d.by); if (d.by !== r) { score(d.by, 800, '¡BANANA A ' + r.name + '!', 'gold'); combo(d.by); adren(d.by, 12); } } else { hurt(r, d.small ? 30 : 60, d.by); r.v *= .6; r.stun = .4; boom(r.z, r.x, .2, 2.6); sfx('explosion', r, .6); shake(r, .5); } }
   if (r.spin > 0) r.spin = Math.max(0, r.spin - DT / .85);

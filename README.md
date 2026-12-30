@@ -36,6 +36,12 @@ También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble c
 
 Jugando solo, valen los dos teclados a la vez.
 
+### Choques de barrio
+
+Al chocar de frente, la rueda sale hacia un costado y cada piloto pierde objetos propios. El golpe metálico, la rueda y el primer rebote contra el asfalto suenan por separado. El tiempo de recuperación y el impulso del choque se mantienen. Con casco o invulnerabilidad se evita la caída.
+
+En pantalla partida, cada jugador ve su propio choque en primer plano. Los efectos respetan los ajustes de destellos y sacudida de cámara.
+
 ### Trucos de barrio
 
 Mantené **Salto** para ganar altura. Ya en el aire, tocá **Golpe** o **Ítem** con la dirección que quieras. Repetí la misma combinación en otro salto para alternar las poses. Un súper salto o una rampa te dan tiempo de encadenar dos trucos.
@@ -111,7 +117,7 @@ Si ya tenés un ejecutable de Chrome o Chromium, podés definir `CHROME_PATH` co
 
 | Comando | Qué comprueba |
 |---|---|
-| `npm test` | Teclado, multitáctil, tutorial, 13 trucos, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
+| `npm test` | Teclado, multitáctil, tutorial, 13 trucos, combos, choques de los seis pilotos, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
 | `npm run test:runner` | Un arranque correcto debe devolver 0. Una excepción, un error de consola o una espera vencida deben devolver 1. |
 | `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección y prioridad frente a los combos. Verifica los carteles, sonidos, estelas, poderes y remates de Éxtasis, el turbo corto y la pantalla dividida. |
 | `node tools/trucos.mjs` | Comprueba ambos límites del aterrizaje perfecto, los intentos tempranos, la caída del súper salto, el aplastón, el choque al caer mal y la independencia entre jugadores. |
