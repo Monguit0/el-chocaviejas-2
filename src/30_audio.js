@@ -39,7 +39,6 @@ const SND = {
     else if (k === 'pick') [523, 659, 784, 1046].forEach((f, i) => T(f * rate, .07, .16 * v, 'square', 0, i * .035)); else if (k === 'powerup') [392, 523, 659, 784, 1046, 1318].forEach((f, i) => T(f * rate, .09, .17 * v, 'square', 0, i * .04));
     else if (k === 'insert') { T(988, .08, .25); T(1319, .4, .25, 'square', 0, .08); } else if (k === 'tick') T(1400, .02, .1); else if (k === 'count') T(880, .05, .1);
   },
-  blip(n) { const sc = [0, 2, 4, 7, 9]; const i = Math.min(n, 24), m = 62 + Math.floor(i / 5) * 12 + sc[i % 5]; const f = 440 * Math.pow(2, (m - 69) / 12); this.tone(f, .07, .13); this.tone(f * 1.5, .09, .1, 'square', 0, .05); },
   coin(n) { const f = 1180 * Math.pow(2, (n % 8) / 12); this.tone(f, .04, .08); this.tone(f * 1.34, .11, .08, 'square', 0, .04); },
   superCue(ch, i) {
     // Cinco acentos de sonido sincronizados al cartel, incluso con el juego en cámara lenta.

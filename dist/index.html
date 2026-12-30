@@ -410,6 +410,8 @@ function beginStunt(r) {
   }
   const st = r.stunts || (r.stunts = {points:0, count:0, tap:null, ras:false});
   st.start = G.t;
+  // Saltar solo no arriesga el extra. Hace falta iniciar un truco.
+  if (r.wager?.phase === 'decision' && r.inv <= 0) setWagerPhase(r, 'risk');
   trickTakeSound(r);
 }
 
@@ -471,6 +473,7 @@ class Racer {
     this.ch = ch; this.C = CHARS[ch]; this.col = 0; this.human = human; this.name = name || this.C.name; this.z = 46 - Math.floor(grid / 2) * 5 - (grid & 1) * 2; this.x = grid & 1 ? 2.2 : -2.2;
     if (grid % 4 > 1) this.x *= 2; this.y = 0; this.vy = 0; this.v = 0; this.vx = 0; this.lean = 0; this.st = 'ride'; this.t = 0; this.hp = this.C.hp; this.adr = 25; this.item = null; this.n = 0;
     this.score = 0; this.combo = 0; this.cT = 0; this.maxC = 0; this.turbo = 0; this.ext = 0; this.inv = 0; this.alc = 0; this.casco = 0; this.stun = 0; this.slow = 0; this.atk = 0; this.atkS = -1; this.atkK = 0; this.pitch = 0; this.trick = 0; this.drift = 0; this.draft = 0; this.wT = 0; this.sway = rnd(9); this.done = 0; this.place = grid + 1; this.lives = 3; this.flash = 0; this.bump = 0; this.multa = 0; this.lastA = null; this.near = new Map(); this.bronca = 0;
+    this.wager = null; this.wagerUsed = false;
     this.stat = { casi: 0, viejas: 0, ko: 0, choques: 0, willy: 0, max: 0, coins: 0, extasis: 0, trucos: 0, saltos: 0, reb: 0, bondi: 0, wmax: 0, slams: 0, chuza: 0 };
     this.in = { x: 0, up: 0, dn: 0, a: 0, b: 0, c: 0, pa: 0, pb: 0, pc: 0 };
     this.ai = { tx: this.x, t: 0, skill: rnd(.75, 1), agg: rnd(.3, 1), itT: 2, wob: rnd(9), top: rnd(-.015, .02) };
@@ -514,7 +517,6 @@ function hitFx(z, x, y, k = 0, size = 2.2, v = 0) { part({ z: z - .2, x, y, vz: 
 
 /* ---------- puntaje, combo, adrenalina ---------- */
 function score(r, pts, label, sty) { const p = Math.round(pts * r.mult * (r.human < 0 ? .5 : 1)); r.score += p; if (label) pop(r, label + ' +' + p, sty); else return p; }
-function combo(r, n = 1) { const m0 = r.mult; r.combo += n; r.cT = 4; r.maxC = Math.max(r.maxC, r.combo); if (r.human >= 0) { SND.blip(r.combo); if (r.mult > m0) { const v = view(r); v && (v.multT = 1); if (r.mult === 3) vo('combo', r); if (r.mult === 5) vo('brutal', r); if (r.mult === 8) vo('leyenda', r); } } }
 function adren(r, a) { if (r.ext > 0) return; const b = r.adr; r.adr = clamp(r.adr + a * r.C.adr * (r.human < 0 ? .42 : 1), 0, 100); if (b < 100 && r.adr >= 100 && r.human >= 0) { say(r, '¡ÉXTASIS LISTO!', 'pink'); SND.play('powerup', .7); } }
 function hitstop(r, t) { if (G.humans.length <= 1 && r.human >= 0) G.hs = Math.max(G.hs, t); }
 
@@ -526,7 +528,7 @@ function crash(r, why, from) {
   r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.cvy = 6 + r.v * .07; r.crot = 0; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
   boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7); spark(r, 14);
   sfx('crash', r); sfx('explosion', r, .7); shake(r, 1); hitstop(r, .13);
-  if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); r.combo = 0; r.adr = Math.max(0, r.adr - 18);
+  if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); breakCombo(r); r.adr = Math.max(0, r.adr - 18);
   if (from && from !== r) { r.venge = from; if (from.venge === r) { from.venge = null; score(from, 5000, '¡VENGANZA!', 'red'); vo('venganza', from, 1); from.stat.veng = 1; }
     from.stat.ko++; score(from, 2500, '¡KO A ' + r.name + '!', 'fire'); adren(from, 25); combo(from, 3); if (from.human >= 0) say(from, '¡KO!', 'fire', 1); }
   if (r.human >= 0) { SND.duck(.9); SND.rider(r, 'crash'); const v = view(r); v && (v.crashT = 1); }
@@ -671,7 +673,9 @@ function stepRace() {
     else if (a.pitch > .3 && dz > -.5 && dz < 2.4 && dx < 1.05 && Math.abs(a.y - b.y) < .8 && !a.bump) { a.bump = .5; b.bump = .5; b.stun = .5; b.vx += sgn(b.x - a.x || rnd() - .5) * 12; b.v = Math.min(b.v * .8, a.v * .85); score(a, 700, '¡RUEDAZO!', 'fire'); combo(a, 2); adren(a, 12); sfx('punch', a); shake(a, .4); shake(b, .6); hitstop(a, .06); hitFx(b.z, b.x, 1.3, 2, 3, b.v); hurt(b, 26, a); } }
   // choques entre corredores
   for (let i = 0; i < R.rs.length; i++) for (let j = i + 1; j < R.rs.length; j++) { const a = R.rs[i], b = R.rs[j]; if (a.st === 'crash' || b.st === 'crash' || a.done || b.done) continue; const dz = a.z - b.z, dx = a.x - b.x; if (Math.abs(dz) < 1.7 && Math.abs(dx) < .95 && Math.abs(a.y - b.y) < 1.2) { const s = dx < 0 ? -1 : 1; const ma = a.ext > 0 ? 9 : a.C.pow, mb = b.ext > 0 ? 9 : b.C.pow, k = 6.5; a.vx += s * k * mb / (ma + mb) * 1.6; b.vx -= s * k * ma / (ma + mb) * 1.6; a.x += s * .06; b.x -= s * .06; if (a.ext > 0 && b.ext <= 0) { hurt(b, 60, a); b.stun = .4; } if (b.ext > 0 && a.ext <= 0) { hurt(a, 60, b); a.stun = .4; } if (!a.bump && !b.bump) { spark(a, 5, -s); sfx('punch', a, .5, 1.6); shake(a, .16); shake(b, .16); } a.bump = b.bump = .25; } }
-  stepLadies(); stepShots(); if (R.mode === 'tut') stepTut(); else stepMissions();
+  stepLadies(); stepShots();
+  for (const r of R.humans) stepWager(r);
+  if (R.mode === 'tut') stepTut(); else stepMissions();
   for (let i = R.parts.length - 1; i >= 0; i--) { const p = R.parts[i]; p.t += DT; if (p.t >= p.life) { R.parts[i] = R.parts[R.parts.length - 1]; R.parts.pop(); continue; } p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.vy -= p.g * DT; p.rot += p.vr * DT; if (p.g && p.y < .1) { p.y = .1; p.vy *= -.45; p.vx *= .6; p.vz *= .7; } }
   // posiciones
   if (R.mode !== 'inf') { const rk = [...R.rs].sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.z - a.z); rk.forEach((r, i) => { const p = i + 1; if (R.time > 3 && p < r.place && r.human >= 0 && !r.done) { const o = R.rank[p - 1]; const ps = rk[i + 1]; pop(r, 'PASASTE A ' + (ps || r).name, 'green'); adren(r, 6); if (ps && Math.abs(ps.z - r.z) < 15 && r.y < .1 && r.atk <= 0) { bubble(r); if (p > 1) SND.rider(r, r.ch === 'multa' && ps.pitch > .3 ? 'willy' : 'pass'); } if (p === 1) { say(r, '¡PRIMERO!', 'gold', 1); vo('primero', r); } } if (R.time > 3 && p < r.place && r.human < 0 && !r.done && rk[i + 1] && rk[i + 1].human >= 0 && Math.abs(rk[i + 1].z - r.z) < 15 && !(r.bubT > 0)) { bubble(r); sfx('nearmiss', rk[i + 1], .6); } r.place = p; }); R.rank = rk; }
@@ -681,7 +685,7 @@ function stepRacer(r) {
   const R = G, C = r.C, tr = R.tr, I = r.in; const inf = R.mode === 'inf';
   if (r.human < 0 || r.done || R.demo || R.auto) think(r);
   for (const k of ['turbo', 'inv', 'stun', 'atk', 'flash', 'bump', 'multa', 'hurtT', 'lastT', 'lt', 'itT', 'wave', 'fr', 'jb', 'landT', 'bubT', 'panT', 'padT']) if (r[k] > 0) r[k] = Math.max(0, r[k] - DT);
-  if (r.cT > 0 && !(r.y > .05 || r.pitch > .3) && (r.cT -= DT) <= 0) { if (r.combo > 8 && r.human >= 0) pop(r, 'COMBO x' + r.combo + '!', 'gold'); r.combo = 0; }
+  if (r.cT > 0 && !(r.y > .05 || r.pitch > .3) && (r.cT -= DT) <= 0) { if (r.combo > 8 && r.human >= 0) pop(r, 'COMBO x' + r.combo + '!', 'gold'); breakCombo(r); }
   if (r.hurtT <= 0 || !r.hurtT) r.hp = Math.min(C.hp, r.hp + 5 * DT); r.alc = Math.max(0, r.alc - 2.2 * DT); r.bronca = Math.max(0, r.bronca - .035 * DT);
   if (R.state === 'cd') { r.v = 0; r.rev = clamp((r.rev || 0) + (I.up || I.b ? .8 : -1.4) * DT, 0, 1); if (I.pa) startAtk(r); I.pa = I.pb = I.pc = I.pj = I.pd = 0; if (r.rev > .3 && rnd() < .3) dust(r); return; }
   if (r.st === 'crash') {
@@ -767,7 +771,7 @@ function stepRacer(r) {
   // --- metas y controles
   for (const g of tr.gates) if (r.z >= g.z && !(r.gt || (r.gt = new Set())).has(g)) {
     r.gt.add(g);
-    if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.multaBy = null; r.v *= .5; r.score = Math.max(0, r.score - 1500); r.combo = 0; r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
+    if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.multaBy = null; r.v *= .5; r.score = Math.max(0, r.score - 1500); breakCombo(r); r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
     if (g.kind === 'record') { say(r, '¡NUEVO RÉCORD!', 'pink', 1); vo('record', r, 1); sfx('crowd', r); adren(r, 30); score(r, 3000); }
     if (g.kind === 'stage') { r.lives = Math.min(5, r.lives + 1); say(r, '¡NUEVO BARRIO! +1 VIDA', 'gold', 1); vo('nuevo', r); sfx('crowd', r); score(r, 5000); }
     if (g.kind === 'finish') { r.done = R.time; r.finPlace = r.place; R.fin++; if (r.human >= 0) { r.ext = 0; SND.ext(0); r.stop = 1; score(r, [10000, 7000, 5000, 3500, 2500, 1500, 1000, 500][r.place - 1] || 300); say(r, r.place === 1 ? '¡¡GANASTE!!' : r.place + '° PUESTO', r.place === 1 ? 'gold' : r.place < 5 ? 'ice' : 'red', 1); if (r.place === 1 || r.place > 3) vo(r.place === 1 ? 'gana' : 'perdiste', r, 2); else SND.voice(r.ch + '2', 0, true); sfx('crowd', r); if (R.humans.length === 1) R.slowT = 1.2; } }
@@ -810,6 +814,100 @@ function stepShots() {
     if (dead) R.shots.splice(i, 1);
   }
   for (let i = R.drops.length - 1; i >= 0; i--) { const d = R.drops[i]; d.t += DT; if (d.dead || d.t > (d.life || 40)) R.drops.splice(i, 1); }
+}
+
+// Una oferta por racha, independiente del multiplicador y del reloj de 4 s.
+// El jugador conserva los puntos de la carrera incluso si pierde el extra.
+const COMBO_RULES = { threshold: 6, seconds: 3, prize: 1500, maxPrize: 6000 };
+
+function combo(r, n = 1) {
+  const before = r.mult;
+  r.combo += n;
+  r.cT = 4;
+  r.maxC = Math.max(r.maxC, r.combo);
+  if (r.human < 0 || r.done) return;
+  const v = view(r);
+  if (v) v.impact = v.t;
+  comboSfx(r, 'hit');
+  if (r.mult > before) {
+    if (v) v.tier = v.t;
+    comboSfx(r, 'tier');
+    if (r.mult === 3) vo('combo', r);
+    if (r.mult === 5) vo('brutal', r);
+    if (r.mult === 8) vo('leyenda', r);
+  }
+  if (r.combo < COMBO_RULES.threshold || r.wagerUsed || r.inv > 0 || r.ext > 0 ||
+      r.st === 'crash' || G.mode === 'tut' || G.demo || G.auto || G.state !== 'run') return;
+  r.wagerUsed = true;
+  // Si el combo se armó en el aire, el reloj arranca al aterrizar.
+  r.wager = { phase: 'waiting', amount: COMBO_RULES.prize, jump: null };
+}
+
+function breakCombo(r) {
+  r.combo = 0;
+  r.wagerUsed = false;
+  if (r.wager && r.wager.phase !== 'pay' && r.wager.phase !== 'loss') {
+    setWagerPhase(r, 'loss');
+  }
+}
+
+function setWagerPhase(r, phase) {
+  const w = r.wager;
+  w.phase = phase;
+  w.changed = view(r)?.t ?? G.t;
+  w.jump = null;
+  if (phase === 'decision') {
+    w.timer = COMBO_RULES.seconds;
+    w.ticks = Math.round(w.timer / DT);
+    w.beep = 4;
+    if (w.amount > COMBO_RULES.prize) comboSfx(r, 'tier');
+  } else if (phase === 'risk') {
+    w.jump = r.stunts;
+    comboSfx(r, 'risk');
+  } else if (phase === 'pay') {
+    // Es un monto fijo. score() volvería a multiplicarlo por la racha.
+    r.score += w.amount;
+    comboSfx(r, 'pay');
+  } else if (phase === 'loss') {
+    comboSfx(r, 'loss');
+  }
+}
+
+// Se llama después de resolver todos los choques del paso de física. La pausa,
+// el hitstop y los cuadros de dibujo adicionales no consumen la oferta.
+function stepWager(r) {
+  const w = r.wager;
+  if (!w) return;
+  if (w.phase === 'pay' || w.phase === 'loss') {
+    if ((view(r)?.t ?? G.t) - w.changed > 1.94) r.wager = null;
+    return;
+  }
+  const finish = r.done || (G.mode === 'inf' && r.z > G.tr.len);
+  if (w.phase === 'risk') {
+    // Un rebote sigue siendo el mismo vuelo. Ni el casco ni activar Éxtasis
+    // rescatan una apuesta fallida. La caída se resuelve antes que la meta.
+    if (w.jump.ground && w.jump.perfect) {
+      w.amount *= 2;
+      setWagerPhase(r, finish || r.ext > 0 || w.amount >= COMBO_RULES.maxPrize ? 'pay' : 'decision');
+    } else if (!r.y || w.jump !== r.stunts || w.jump.ground) {
+      setWagerPhase(r, 'loss');
+    } else if (finish) setWagerPhase(r, 'pay');
+    return;
+  }
+  if (finish || r.ext > 0) {
+    setWagerPhase(r, 'pay');
+    return;
+  }
+  if (w.phase === 'waiting') {
+    if (!r.y) setWagerPhase(r, 'decision');
+    return;
+  }
+  w.timer = --w.ticks * DT;
+  if (!w.ticks) setWagerPhase(r, 'pay');
+  else if (w.timer <= w.beep * .245) {
+    w.beep--;
+    comboSfx(r, 'tick');
+  }
 }
 
 /* ============================================================
@@ -956,7 +1054,6 @@ const SND = {
     else if (k === 'pick') [523, 659, 784, 1046].forEach((f, i) => T(f * rate, .07, .16 * v, 'square', 0, i * .035)); else if (k === 'powerup') [392, 523, 659, 784, 1046, 1318].forEach((f, i) => T(f * rate, .09, .17 * v, 'square', 0, i * .04));
     else if (k === 'insert') { T(988, .08, .25); T(1319, .4, .25, 'square', 0, .08); } else if (k === 'tick') T(1400, .02, .1); else if (k === 'count') T(880, .05, .1);
   },
-  blip(n) { const sc = [0, 2, 4, 7, 9]; const i = Math.min(n, 24), m = 62 + Math.floor(i / 5) * 12 + sc[i % 5]; const f = 440 * Math.pow(2, (m - 69) / 12); this.tone(f, .07, .13); this.tone(f * 1.5, .09, .1, 'square', 0, .05); },
   coin(n) { const f = 1180 * Math.pow(2, (n % 8) / 12); this.tone(f, .04, .08); this.tone(f * 1.34, .11, .08, 'square', 0, .04); },
   superCue(ch, i) {
     // Cinco acentos de sonido sincronizados al cartel, incluso con el juego en cámara lenta.
@@ -1264,6 +1361,107 @@ function trickLandSound(r, perfect) {
   play('s_bell', .144, .386, 1.15, [1.32 + .08 * Math.min(4, r.tn || 1)]);
 }
 
+// Efectos de la racha. Un reloj de audio y el mismo canal de efectos de la carrera.
+function comboSfx(r, type) {
+  const ac = SND.ac;
+  if (!ac || !SND.sg || !OPT.sfx || (G.demo && !G.demoSound)) return;
+  const n = r.combo, players = G.humans.length;
+  const intro = G.humans.some(p => p.ext > (p.ch === 'rappi' ? 5 : 3.75));
+  const now = ac.currentTime, t = now + (type === 'loss' ? .26 : type === 'pay' && n >= 10 ? .205 : 0);
+  const bus = ac.createGain();
+  const volume = type === 'loss' ? .65 : type === 'pay' ? 1.95 : type === 'tick' ? 1.8 : 1.48;
+  bus.gain.value = volume * (intro ? .29 : SND.vEnd > now ? .77 : 1) / Math.sqrt(players);
+  if (players > 1 && ac.createStereoPanner) {
+    const p = ac.createStereoPanner();
+    p.pan.value = r.human & 1 ? .42 : -.42;
+    bus.connect(p); p.connect(SND.sg);
+  } else bus.connect(SND.sg);
+  const depth = Math.max(0, Math.min(24, n - 1)) / 24;
+
+  function ping(wave, at, dur, volume, start, end = start, attack = .002, slide = .02, pan = 0) {
+    const a = t + at, b = a + dur, env = ac.createGain();
+    const hiss = wave === 'air';
+    if (hiss && !SND.noise) return;
+    const s = hiss ? ac.createBufferSource() : ac.createOscillator();
+    let pitch;
+    if (hiss) {
+      const f = ac.createBiquadFilter();
+      s.buffer = SND.noise;
+      f.type = 'bandpass'; f.Q.value = 1.25;
+      s.connect(f); f.connect(env); pitch = f.frequency;
+    } else {
+      s.type = wave; s.connect(env); pitch = s.frequency;
+    }
+    pitch.setValueAtTime(start, a);
+    if (start !== end) pitch.exponentialRampToValueAtTime(end, a + Math.min(dur, slide));
+    env.gain.setValueAtTime(0, a);
+    env.gain.linearRampToValueAtTime(volume, a + attack);
+    env.gain.exponentialRampToValueAtTime(volume * .18, a + attack + (dur - attack) * .49);
+    env.gain.exponentialRampToValueAtTime(.0001, b);
+    if (pan && ac.createStereoPanner) {
+      const p = ac.createStereoPanner();
+      p.pan.value = pan; env.connect(p); p.connect(bus);
+    } else env.connect(bus);
+    if (hiss) s.start(a, .08 + at);
+    else s.start(a);
+    s.stop(b + .002);
+  }
+
+  switch (type) {
+    case 'hit': {
+      // Resorte de flipper. La afinación sube con la racha y se estabiliza antes del agudo.
+      const f = 424 * Math.pow(2.48, depth);
+      ping('triangle', 0, .125, .217, f * .71, f, .002, .012);
+      ping('sine', .014, .091, .107, f * 2.08, f * 1.99, .002, .035);
+      ping('air', 0, .032, .24, 4300, 960);
+      break;
+    }
+    case 'tier': {
+      // El trinquete se abre detrás del golpe que completó la terna.
+      const f = 635 + depth * 335;
+      ping('sine', .003, .219, .306, 233, 57, .003, .091);
+      ping('air', .023, .135, .36, 490, 5100, .043, .111);
+      ping('triangle', .048, .142, .144, f, f * 1.47, .004, .021, -.28);
+      ping('sine', .089, .211, .133, f * 1.97, f * 2.03, .002, .083, .28);
+      break;
+    }
+    case 'tick':
+      ping('triangle', 0, .061, .169, 1120, 665, .001, .012);
+      ping('air', 0, .026, .243, 3250, 1830);
+      break;
+    case 'risk':
+      // Dos pestillos, cuerda en tensión y un golpe cuando queda trabada.
+      ping('triangle', 0, .072, .175, 770, 350, .002, .037, -.25);
+      ping('triangle', .056, .061, .162, 1080, 540, .002, .032, .25);
+      ping('air', 0, .304, .37, 440, 3800, .157, .206);
+      ping('triangle', .019, .226, .189, 116, 870, .094, .181);
+      ping('sine', .192, .243, .357, 220, 57, .004, .078);
+      ping('square', .194, .123, .065, 670, 963, .002, .018);
+      break;
+    case 'pay':
+      // Cajón, fichas que rebotan a ambos lados y campanilla de cierre.
+      ping('sine', 0, .225, .355, 260, 67, .002, .079);
+      ping('air', 0, .08, .374, 3800, 480, .003, .058);
+      [0, .047, .086, .119, .147].forEach((d, i) => {
+        const s = (i % 2 ? 1 : -1) * (.22 + .05 * i);
+        const f = 940 + i * 133;
+        ping('triangle', d, .094, .161, f * .76, f, .002, .009, s);
+        ping('sine', d + .011, .092, .068, f * 2.14, f * 2.06, .001, .04, -s);
+      });
+      ping('sine', .193, .229, .248, 175, 84, .002, .065);
+      ping('triangle', .194, .448, .22, 835, 885, .002, .014);
+      ping('sine', .195, .53, .155, 1772, 1764, .002, .26, .16);
+      ping('sine', .197, .304, .063, 2780, 2761, .001, .17, -.16);
+      break;
+    case 'loss':
+      // Entra después de la explosión, por debajo de la réplica del piloto.
+      ping('triangle', 0, .218, .236, 654, 138, .005, .151);
+      ping('square', .064, .167, .073, 475, 113, .003, .135);
+      ping('air', .117, .129, .335, 2300, 543, .004, .082);
+      break;
+  }
+}
+
 /* ============================================================
    CONTROLES: 2 jugadores en teclado + hasta 4 gamepads + táctil
    ============================================================ */
@@ -1319,7 +1517,7 @@ function banner(kind) {
 
 class View {
   constructor(r, x, y, w, h) {
-    this.r = r; this.X = x; this.Y = y; this.w = w; this.h = h; [this.c, this.g] = mkc(w, h); this.cx = r.x * .8; this.trauma = 0; this.pops = []; this.co = null; this.bgx = 0; this.t = 0; this.f = 1; this.multT = 0; this.zoomT = 0; this.superT = 0; this.n = 0; this.sh = [0, 0]; this.shown = 0;
+    this.r = r; this.X = x; this.Y = y; this.w = w; this.h = h; [this.c, this.g] = mkc(w, h); this.cx = r.x * .8; this.trauma = 0; this.pops = []; this.co = null; this.bgx = 0; this.t = 0; this.f = 1; this.zoomT = 0; this.superT = 0; this.n = 0; this.sh = [0, 0]; this.shown = 0;
     const small = h < 200; this.k = w >= 600 ? (small ? 34 : 53) : (small ? 27 : 38); this.F0 = w >= 600 ? (small ? 215 : 360) : (small ? 170 : 290); this.hy = h * (small ? .40 : .45); this.gy = h * (small ? .93 : .915); this.camH = (this.gy - this.hy) / this.k;
     this.SX = new Float32Array(120); this.SY = new Float32Array(120); this.SC = new Float32Array(120);
   }
@@ -1327,7 +1525,7 @@ class View {
   pop(s, sty = 'white') { this.pops.push({ s, sty, t: 0 }); if (this.pops.length > (this.h < 200 ? 3 : 5)) this.pops.shift(); }
   tick(dt) { // tiempo real
     const r = this.r; this.t += dt; this.trauma = Math.max(0, this.trauma - dt * 1.7); const s = this.trauma * this.trauma * OPT.shake, m = this.h < 200 ? .5 : 1; this.sh = [Math.sin(this.t * 71) * 13 * s * m, Math.sin(this.t * 93) * 9 * s * m];
-    for (const k of ['multT', 'zoomT', 'superT', 'crashT', 'noT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt * (k === 'multT' ? 3 : k === 'zoomT' ? 4 : 1)); if (this.co && (this.co.t += dt) > (this.co.big ? 1.7 : 1.2)) this.co = null; for (const p of this.pops) p.t += dt; this.pops = this.pops.filter(p => p.t < 1.15);
+    for (const k of ['zoomT', 'superT', 'crashT', 'noT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt * (k === 'zoomT' ? 4 : 1)); if (this.co && (this.co.t += dt) > (this.co.big ? 1.7 : 1.2)) this.co = null; for (const p of this.pops) p.t += dt; this.pops = this.pops.filter(p => p.t < 1.15);
     if (this.fm) this.fm.t += dt;
     const f = r.ext > 0 ? .74 : r.turbo > 0 ? .82 : 1 - clamp((r.v - 50) / 60, 0, .1); this.f += (f - (this.zoomT > .5 ? .03 : 0) - this.f) * Math.min(1, dt * 6); this.shown += (r.score - this.shown) * Math.min(1, dt * 9);
     this.pt = (this.pt || 0) + (G.tr.slope(r.z) * 46 - (this.pt || 0)) * .08; this.yy = lerp(this.yy || 0, r.st === 'crash' ? 0 : r.y * .7, .35); const sg = G.tr.seg(r.z); this.bgx += sg.c * r.v * dt * 300; const tx = clamp(r.x, -8, 8) * (this.w < 400 ? .94 : .8); this.cx += (tx - this.cx) * Math.min(1, dt * 9);
@@ -1393,6 +1591,7 @@ class View {
   racer(q, r) {
     if (r.out) return; const me = r === this.r, K = 1.25, tm = G.t, ref = 127; let f = 'ride', flip = false, rot = 0; const pit = r.pitch || 0; const p = this.proj(r.z, r.x, r.y); if (!p) return; const g0 = r.y > 0 ? this.proj(r.z, r.x, 0) : p, hm = RH * K, sc = hm * p.s / ref; const S = n => chS(r.ch, n, r.col);
     if (r.st === 'crash') { const c = this.proj(r.z, r.x + Math.sin(r.crot) * .3, r.cy); this.shadow(q, g0, 1.6); drawC(q, r.flash > 0 ? sil(S('crash'), '#fff') : S('crash'), c.x, c.y - .85 * p.s, sc, r.cy < .02 && Math.abs(r.cvy) < 1 ? -1.35 : r.crot * 2.2); return; }
+    if (me && r.human >= 0 && r.combo && !r.done && !r.ext && G.mode !== 'tut') comboFX.rider(this, p, g0);
     this.shadow(q, g0, r.ch === 'norma' ? 1.7 : 1.25, r.y > 2 ? .5 : 1);
     if (r.inv > .3 && r.ext <= 0 && 0) return;
     const L = Math.abs(r.lean); if (r.done && r.finPlace <= 3 || G.podium) f = 'win'; else if (r.atk > .04) { f = r.atkK ? 'kick' : 'hit'; flip = r.atkS > 0; } else if (r.y > .05) f = r.slam ? 'slam' : r.trick > 0 && r.trick < .96 ? TRK[r.trK][3] : 'jump'; else if (r.stun > .1 && !(r.spin > 0)) { f = 'panic'; flip = r.vx < 0; } else if (pit > .1) f = pit < .36 || pit > .88 ? 'wheelie' : r.wT > 3 && (r.wT % 2.4) > 1.1 ? 'wone' : 'wst'; else if (r.panT > 0 && L < .5) f = 'taunt'; else if (L > .62) f = 'lean2'; else if (L > .2) f = 'lean1'; if (f === 'lean1' || f === 'lean2') flip = r.lean > 0; if (f === 'wheelie' || f === 'wst' || f === 'wone') rot = r.lean * .16 + (pit > .36 ? Math.sin(tm * 5) * .03 : 0); else if (r.y > .05 && !(r.trick > 0)) rot = r.lean * .22; else if (f === 'ride' || f === 'lean1') rot = r.lean * .07; if (r.spin > 0) { flip = Math.sin(r.spin * 26) > 0; f = 'lean1'; rot = Math.sin(r.spin * 20) * .3; } if (r.trick > 0) { const u = 1 - r.trick, mv = TRK[r.trK][4]; if (mv === 'back') rot = r.trD * ease.io(u) * TAU; else if (mv === 'front') rot = -r.trD * ease.io(u) * TAU; else if (mv === 'spin') { flip = Math.cos(u * TAU * 2) < 0; rot = r.trD * Math.sin(u * TAU) * .25; } else if (mv === 'whip') { flip = (u * 4 | 0) & 1 ? r.trD > 0 : r.trD < 0; rot = r.trD * Math.sin(u * Math.PI) * .35; } else if (mv === 'surf') rot = Math.sin(u * TAU * 1.5) * .22; else rot = Math.sin(u * Math.PI) * r.trD * .14; }
@@ -2226,24 +2425,23 @@ function drawHUD(v) {
     // puesto
     if (tut) { } else if (!inf) { const ps = r.placeS === undefined ? 0 : r.placeS; if (r.placeP !== r.place) { r.placeP = r.place; r.placeS = 1; } if (r.placeS > 0) r.placeS = Math.max(0, r.placeS - .06 * 60 * Math.min(.05, Math.max(0, v.t - (v.pT || 0)))); v.pT = v.t; const sty = r.place === 1 ? 'gold' : r.place < 4 ? 'ice' : 'white', z = 1 + Math.max(0, ps) * .5; if (sm) { text(q, r.place + '°', 6, 34, 'k26', sty, 0, z); } else { text(q, r.place, 9, 53, 'k44', sty, 0, z); const pw = textW(r.place, 'k44') + 14; text(q, '°', pw, 53, 'b14', sty); text(q, '/' + G.rs.length, pw, 76, 'p8', 'white'); } }
     else { for (let i = 0; i < r.lives; i++) { const c = SPR['items.casco']; drawC(q, c, 16 + i * 20, sm ? 42 : 60, 18 / c.h); } }
-    // puntos y tiempo
-    const sx = w - 6; text(q, fmt(v.shown), sx, 6, big ? 'b14' : 'p8', 'gold', 1); if (big) { text(q, 'PUNTOS', sx - textW(fmt(0), 'b14') - 6, 9, 'p8', 'white', 1); text(q, tfmt(G.time), sx, 24, 'p8', 'white', 1); if (inf) text(q, (r.z | 0) + ' M', sx, tc ? 52 : 36, 'b14', 'ice', 1); } else if (inf) text(q, (r.z | 0) + ' M', sx, 17, 'p8', 'ice', 1);
+    // Dejar libre la esquina superior derecha para la pausa táctil.
+    const sx = w - (tc ? 54 : 6); text(q, fmt(v.shown), sx, 6, big ? 'b14' : 'p8', 'gold', 1); if (big) { if (!tc) text(q, 'PUNTOS', sx - textW(fmt(0), 'b14') - 6, 9, 'p8', 'white', 1); text(q, tfmt(G.time), sx, 24, 'p8', 'white', 1); if (inf) text(q, (r.z | 0) + ' M', sx, tc ? 52 : 36, 'b14', 'ice', 1); } else if (inf) text(q, (r.z | 0) + ' M', sx, 17, 'p8', 'ice', 1);
     // progreso
     if (!inf && !tut) { const pw = big ? 190 : w * .3, px = big ? w / 2 - pw / 2 : w - pw - 8, py = big ? 12 : 20; q.fillStyle = '#0b0820'; q.fillRect(px - 2, py - 2, pw + 4, 7); q.fillStyle = '#5c5a88'; q.fillRect(px, py, pw, 3); q.fillStyle = '#fff'; q.fillRect(px + pw - 1, py - 4, 3, 11); for (const o of [...G.rs].sort((a, b) => (a === r) - (b === r))) { const X = px + pw * clamp(o.z / G.tr.len, 0, 1); q.fillStyle = '#0b0820'; const s = o === r ? 5 : 3; q.fillRect(X - s / 2 - 1, py + 1 - s / 2 - 1, s + 2, s + 2); q.fillStyle = o === r ? ((tm * 8 | 0) & 1 ? '#fff' : C.col) : o.C.col; q.fillRect(X - s / 2, py + 1 - s / 2, s, s); } }
     // adrenalina
     const power = SUPER_STYLE[r.ch];
     const aw = big ? 210 : w * .5, ax = tc ? 206 : 10, ay = h - (sm ? 13 : 22), ah = sm ? 6 : 11, full = r.adr >= 100 || r.ext > 0; const cols = r.ext > 0 ? r.ch !== 'rappi' ? power.bar : [`hsl(${tm * 400 % 360},100%,80%)`, `hsl(${tm * 400 % 360},100%,60%)`, `hsl(${(tm * 400 + 40) % 360},100%,45%)`] : full ? ((tm * 10 | 0) & 1 ? ['#fff', '#ffb8f0', '#ff4fd0'] : ['#ffc0f0', '#ff4fd0', '#a81a90']) : r.adr >= 25 ? ['#d8ffff', '#38e0ff', '#1878e0'] : ['#b8c8e0', '#6a88b0', '#3c5078']; const nx = v.noT > 0 ? Math.sin(tm * 60) * 3 : 0; bar(q, ax + nx, ay, aw, ah, r.adr / 100, cols, .6, 4); if (!sm) text(q, r.ext > 0 ? '¡ÉXTASIS!' : full ? '¡TURBO = ÉXTASIS!' : 'ADRENALINA', ax + 8, ay - 12, 'p8', r.ext > 0 ? power.text : full ? 'pink' : r.adr >= 25 ? 'ice' : 'grey');
     // velocidad
-    const vs = kmh(r); if (tc) text(q, vs + ' KM/H', w - 6, 38, 'b14', r.ext > 0 ? power.text : r.turbo > 0 ? 'fire' : 'white', 1); else if (big) { text(q, vs, w - 46, h - 34, 'k44', r.ext > 0 ? power.text : r.turbo > 0 ? 'fire' : 'white', 1, .8); text(q, 'KM/H', w - 8, h - 14, 'p8', 'white', 1); } else text(q, vs + (sm ? '' : ' KM/H'), w - 6, h - 12, 'p8', r.turbo > 0 ? 'fire' : 'white', 1);
+    const vs = kmh(r); if (tc) text(q, vs + ' KM/H', sx, 38, 'b14', r.ext > 0 ? power.text : r.turbo > 0 ? 'fire' : 'white', 1); else if (big) { text(q, vs, w - 46, h - 34, 'k44', r.ext > 0 ? power.text : r.turbo > 0 ? 'fire' : 'white', 1, .8); text(q, 'KM/H', w - 8, h - 14, 'p8', 'white', 1); } else text(q, vs + (sm ? '' : ' KM/H'), w - 6, h - 12, 'p8', r.turbo > 0 ? 'fire' : 'white', 1);
     // ítem
     if (!(tc && tut)) { const is = tc ? 30 : big ? 38 : sm ? 20 : 28, ix = tc ? w / 2 - 15 : big ? w - 178 : sm ? w - 58 : w - 40, iy = tc ? 22 : big ? h - 46 : sm ? h - 24 : h - 48, pk = r.itT > 0 ? r.itT : 0; box(q, ix, iy, is, is, 'rgba(40,24,90,.8)', r.item ? '#ffd23a' : '#6a6890'); if (r.item) { const s = SPR['items.' + (pk > .3 ? pick(Object.keys(ITEMS)) : r.item)]; drawC(q, s, ix + is / 2, iy + is / 2, (is - 6) / Math.max(s.w, s.h) * (1 + Math.max(0, pk - .1) * .3)); if (r.n > 1) text(q, 'x' + r.n, ix + is - 1, iy + is - 9, 'p8', 'white', 1); }
     if (!r.item) text(q, '?', ix + is / 2, iy + is / 2 - 4, 'p8', 'grey', .5); if (big && r.item && !(pk > .3)) text(q, ITEMS[r.item], tc ? ix + is + 6 : ix + is / 2, tc ? iy + 11 : iy - 11, 'p8', 'gold', tc ? 0 : .5);
     }
     // alcohol
     if (r.alc > 3) { const lx = tc ? 434 : big ? 238 : ax, ly = big ? h - 21 : ay - (sm ? 10 : 24), lw = big ? 70 : 50; bar(q, lx, ly, lw, sm ? 3 : 6, r.alc / 100, r.alc > 30 ? ['#ff9a8a', '#e01838'] : ['#fff0a0', '#f0b020']); q.fillStyle = '#fff'; q.fillRect(lx + lw * .3, ly - 3, 1, sm ? 9 : 12); if (big) text(q, 'ALCOHOL', lx, ly - 13, 'p8', r.alc > 30 ? 'red' : 'grey'); }
-    // combo
-    if (r.combo > 1) { const cx = w - 10, cy = v.superT > 0 ? (sm ? 63 : big ? 117 : 86) : sm ? 34 : big ? (tc ? 74 : 66) : 48, k = 1 + v.multT * .5, st = r.mult >= 8 ? 'pink' : r.mult >= 5 ? 'fire' : r.mult >= 3 ? 'gold' : 'ice'; text(q, 'x' + r.mult, cx, cy, big ? 'k44' : 'k26', st, 1, k); const y2 = cy + (big ? 44 : 27); text(q, r.combo + ' COMBO', cx, y2, 'p8', 'white', 1); q.fillStyle = '#0b0820'; q.fillRect(cx - 62, y2 + 11, 62, 4); q.fillStyle = r.cT < 1.2 ? '#ff4030' : '#ffd23a'; q.fillRect(cx - 61, y2 + 12, 60 * clamp(r.cT / 4, 0, 1), 2); }
-    if (r.bronca > 1.2 && !sm && !v.superT) { for (let i = 0; i < Math.floor(r.bronca); i++) { const c = SPR['items.chancleta']; drawC(q, c, w - 16 - i * 15, big ? 146 : 104, 15 / c.h); } text(q, 'BRONCA', w - 8, big ? 157 : 115, 'p8', 'red', 1); }
+    // Los avisos de la racha comparten el lateral con el medidor de bronca.
+    comboFX.hud(v, tc);
   }
   drawFotoCard(v);
   // globitos de puntaje
@@ -2738,6 +2936,329 @@ function drawLandingCue(v,st,scale,panelY) {
   q.restore();
 }
 
+// Combos de barrio. Cada vista dibuja su racha con el reloj del piloto.
+// Los destellos y las monedas son visuales y no consumen el azar de la pista.
+const comboFX = (() => {
+  const inks = [
+    ['#6dfaff', '#0863f3', 'ice'], ['#ffe846', '#ff780f', 'gold'],
+    ['#ffb733', '#ff313e', 'fire'], ['#ff85db', '#d8158f', 'pink'],
+    ['#ffe859', '#ff2c29', 'gold']
+  ];
+  const trails = [
+    ['#18cbff', '#93faff', '#fffcff'], ['#ff831a', '#ffd748', '#fff6e5'],
+    ['#ff5329', '#ffcd25', '#fff9b8'], ['#ff118a', '#ff8cdc', '#fff5fe'],
+    ['#49ffa0', '#f5ff8a', '#fffbe0']
+  ];
+
+  function spark(q, x, y, r, color = '#ffeb6c') {
+    x = Math.round(x); y = Math.round(y); r = Math.round(r);
+    if (r < 1 || !OPT.flash) return;
+    q.fillStyle = color;
+    q.fillRect(x-1,y-r,3,2*r+1); q.fillRect(x-r,y-1,2*r+1,3);
+    q.fillRect(x-2,y-2,5,5);
+    q.fillStyle = '#fff';
+    q.fillRect(x,y-r+1,1,2*r-1); q.fillRect(x-r+1,y,2*r-1,1);
+  }
+  function coin(q, x, y, size, t) {
+    const sp = SPR['items.moneda'];
+    q.save(); q.translate(Math.round(x),Math.round(y));
+    q.rotate(.15*Math.sin(t)); q.scale(.18+.82*Math.abs(Math.cos(t)),1);
+    drawC(q, sp, 0, 0, size/sp.h);
+    q.restore();
+  }
+  function fit(q, label, x, y, width, name, style, scale = 1) {
+    text(q, label, x, y, name, style, .5, Math.min(scale, width/textW(label,name)));
+  }
+  function poly(q, color, ...points) {
+    q.beginPath(); q.fillStyle = color; q.moveTo(points[0],points[1]);
+    for (let i = 2; i < points.length; i += 2) q.lineTo(points[i],points[i+1]);
+    q.closePath(); q.fill();
+  }
+  function price(n) {
+    return String(n).replace(/(\d)(\d{3})$/, '$1.$2');
+  }
+  function strip(q, color, x, y, w, h, skew = .23) {
+    q.fillStyle = color;
+    para(q, Math.round(x), Math.round(y), Math.round(w), Math.round(h), skew);
+  }
+  function flame(q, x, y, length, h, cold, warm, t) {
+    if (QL.v > 1) return;
+    for (let i = 0; i < h; i += 2) {
+      const a = i/h, m = Math.sin(Math.PI*a);
+      const wobble = .48+.24*Math.sin(14*a+t*16)+.22*Math.cos(31*a+t*21)+.12*Math.sin(60*a-t*11);
+      const w = Math.round(length*(.19+wobble*m)+.35*(i-h/2));
+      if (w <= 0) continue;
+      q.fillStyle = '#11071e'; q.fillRect(x-w-2,y+i,w+6,2);
+      q.fillStyle = cold; q.fillRect(x-w,y+i,w+4,2);
+      q.fillStyle = warm; q.fillRect(x-(w>>1),y+i,(w>>1)+4,2);
+    }
+  }
+
+  // El contador y la oferta tienen relojes distintos. La línea debajo
+  // del multiplicador marca la racha; la del premio marca el cobro.
+  function counter(v, hit, tier) {
+    const {r,g:q,t} = v, n = r.combo;
+    const [accent,dark,ink] = inks[Math.min(4,r.mult-1)], hot = n >= COMBO_RULES.threshold;
+    if (hot || tier > 0) flame(q,-117,5,(hot ? 40 : 15)+tier*50,33,dark,accent,t);
+    for (let u = 0; u < 3; u++) {
+      const len = 13+Math.round(Math.sin(u+t*13)*5)+Math.round(tier*44);
+      strip(q,u === 1 ? accent : dark,-123-len-u*3,11+u*9,len+15,u === 1 ? 4 : 2,.6);
+    }
+    strip(q,'#08051b',-133,1,136,43,.29);
+    strip(q,accent,-131,0,134,41,.29);
+    strip(q,'#191234',-129,2,132,37,.29);
+    strip(q,'#311840',-128,3,131,16,.29);
+    strip(q,dark,-115,3,68,12,.29);
+    for (let i = 0; i < 4; i++) strip(q,'#281943',-116+3*i,3,1,12,.29);
+    fit(q,'COMBO',-80,5,51,'p8','white');
+    fit(q,String(n).padStart(2,'0'),-87,16-4*hit,53,'b14','white',1.08*(1+.30*hit*hit));
+    for (let z = 0; z < 3; z++) {
+      const filled = z < n%3 || n%3 === 0;
+      strip(q,filled ? accent : '#514464',-118+19*z,33,16,4,.4);
+    }
+    const num = 'X'+r.mult, size = Math.min(1,57/textW(num,'k44'));
+    const scale = size*(1+.14*hit*hit+.19*tier*tier);
+    if (tier && OPT.flash) {
+      q.save(); q.globalAlpha = tier*.65;
+      text(q,num,-28-16*tier,3-11*tier,'k44','white',.5,scale*1.08); q.restore();
+    }
+    text(q,num,-26-7*tier,19-scale*22,'k44',ink,.5,scale);
+    strip(q,'#09061c',-127,44,129,6,.35);
+    strip(q,r.cT < 1 ? '#ff475a' : accent,-125,45,clamp(r.cT/4,0,1)*126,3,.35);
+    if (OPT.flash && (tier || hit)) {
+      const z = Math.max(tier,hit), len = (1-z)*36+22;
+      for (let i = 0; i < 12; i++) {
+        const a = (i+.37)*2.4;
+        q.fillStyle = i%3 ? accent : '#fff';
+        q.fillRect(Math.round(-34+len*Math.cos(a)),Math.round(21+.72*len*Math.sin(a)),Math.ceil((2+i%4)*z),2);
+      }
+    }
+    if (hot) spark(q,-51,3,3+Math.sin(11*t)*2,accent);
+  }
+
+  // El jugador puede cobrar mientras sigue manejando. El último
+  // tramo muestra cuánto falta y sólo cambia a rosa al comprometer el truco.
+  function hint(a, small) {
+    if (a.phase === 'risk') return small ? 'CAÉ EN VERDE' : '¡CAÉ EN VERDE!';
+    if (a.timer > COMBO_RULES.seconds/2) return small ? 'OTRO TRUCO' : 'TRUCO PARA DOBLAR';
+    const time = (Math.ceil(a.timer*10)/10).toFixed(1).replace('.',',');
+    return (small ? 'COBRO ' : 'COBRÁS EN ') + time + ' S';
+  }
+
+  function offer(q, a, t, edge, bg) {
+    const risk = a.phase === 'risk';
+    const title = risk ? 'EN JUEGO' : a.amount*2 === COMBO_RULES.maxPrize ? '¡DOBLASTE!' : '¿UNA MÁS?';
+    strip(q,'#0b061e',-174,1,176,62,.22);
+    strip(q,edge,-172,0,174,60,.22);
+    strip(q,'#1a0e31',-170,2,172,56,.22);
+    strip(q,bg,-166,3,168,16,.22);
+    fit(q,title,-73,5,134,'b14',risk ? 'pink' : 'gold',.9);
+    coin(q,-141,31,20,t*6);
+    fit(q,price(a.amount),-104,24,61,'b14','white');
+    for (let j = 0; j < 2; j++) {
+      const x = -68+j*5;
+      poly(q,edge,x,25,x+5,30,x,35,x+3,35,x+8,30,x+3,25);
+    }
+    fit(q,price(2*a.amount),-31,24,49,'b14',risk ? 'pink' : 'green');
+    fit(q,hint(a,false),-81,42,154,'p8','white');
+    const urgent = a.timer < 1;
+    const fraction = risk ? 1 : clamp(a.timer/COMBO_RULES.seconds,0,1);
+    strip(q,risk ? '#ff5a94' : urgent ? '#ff8150' : '#ffdb48',-167,53,fraction*166,3,.4);
+    if (!risk) spark(q,-166+165*fraction,54,2+(urgent ? 2*Math.sin(t*18) : 0));
+  }
+
+  function payout(q, a, age, t, edge, bg, target) {
+    const won = a.phase === 'pay';
+    if (won) {
+      flame(q,-160,10,52,41,'#2ecb77','#fbef61',t);
+      for (let m = 0; m < 24; m += QL.v ? 2 : 1) {
+        const z = (age-.15-m*.023)/.55;
+        if (z <= 0 || z >= 1) continue;
+        const x = -90+Math.sin(m*3.04)*19+Math.sin(z*Math.PI)*Math.cos(m*1.8)*74+z*63;
+        const y = 24-(target+24)*z+34*Math.cos(m*2.33)*Math.sin(z*Math.PI);
+        coin(q,x,y,11+4*Math.sin(m*4),z*10+m);
+        if (m%5 === 0) spark(q,x+7,y-3,3);
+      }
+      if (age > .45 && age < 1.32) spark(q,-35,-target,6+Math.sin(age*23)*3);
+    } else if (age < .8 && OPT.shake) {
+      for (let i = 0; i < 23; i += QL.v ? 2 : 1) {
+        const angle = TAU*i/23, distance = (45+15*(i%6))*age;
+        const x = -94+Math.cos(angle)*distance*1.6, y = 12+Math.sin(angle)*distance*1.8+age*age*90;
+        if (i%5 === 0) coin(q,x,y,11*(1-age),age*9+i);
+        else poly(q,i%3 ? '#ff3861' : '#ffd644',x,y,x+3,y+5,x+6,y-3);
+      }
+    }
+    q.rotate(won ? -.051 : .036);
+    strip(q,'#0c0522',-183,1,184,61,.28);
+    strip(q,edge,-181,-1,182,60,.28);
+    strip(q,bg,-179,1,180,55,.28);
+    strip(q,'#140c29',-169,2,170,18,.28);
+    const title = !won ? 'BONUS PERDIDO' : a.amount === COMBO_RULES.maxPrize ? '¡PREMIO MAYOR!' : '¡COBRASTE!';
+    fit(q,title,-78,5,141,'b14',won ? 'green' : 'red');
+    const scale = OPT.shake ? 1+.14*Math.max(0,1-age*2) : 1;
+    if (won) coin(q,-152,36,22,t*7);
+    fit(q,(won ? '+' : '')+price(a.amount),won ? -74 : -86,24,128,'b28',won ? 'gold' : 'red',scale);
+    if (won) {
+      spark(q,-135,22,4+2*Math.cos(age*10));
+      spark(q,-11,51,5+2*Math.cos(14*age));
+    }
+  }
+
+  // En las vistas chicas se dibuja a resolución nativa. Reducir la tarjeta
+  // grande también reduciría las letras de 8 píxeles de la instrucción.
+  function compact(v, y, a) {
+    const {r,g:q,w} = v, x = w-62;
+    q.save(); q.translate(x,y);
+    if (r.combo) {
+      const [line,dark,ink] = inks[Math.min(4,r.mult-1)];
+      box(q,-43,0,91,26,'#170d31',line,.32);
+      strip(q,dark,-36,1,45,10,.32);
+      text(q,'COMBO',-12,2,'p8','white',.5);
+      fit(q,String(r.combo).padStart(2,'0'),-18,13,42,'b14','white',.75);
+      fit(q,'X'+r.mult,28,1,40,'k26',ink,.85);
+      strip(q,r.cT < 1 ? '#ff475a' : line,-42,24,clamp(r.cT/4,0,1)*90,2,.32);
+      q.translate(0,31);
+    }
+    if (a) {
+      const won = a.phase === 'pay', lost = a.phase === 'loss', risk = a.phase === 'risk';
+      const color = won ? 'green' : lost ? 'red' : risk ? 'pink' : 'gold';
+      box(q,-55,0,107,won || lost ? 26 : 37,'#190d32',won ? '#adff6e' : lost || risk ? '#ff458c' : '#ffda29',.13);
+      const label = won ? '¡COBRASTE!' : lost ? 'PERDIDO' : risk ? 'EN JUEGO' : '¿UNA MÁS?';
+      text(q,label,1,3,'p8',color,.5);
+      if (won || lost) {
+        text(q,(won ? '+' : '')+price(a.amount),0,13,'b14',won ? 'gold' : 'red',.5,.83);
+      } else {
+        text(q,price(a.amount)+' > '+price(2*a.amount),0,14,'p8',color,.5);
+        text(q,hint(a,true),-1,24,'p8','white',.5);
+        strip(q,risk ? '#ff477e' : '#ffda29',-54,34,risk ? 105 : 105*a.timer/COMBO_RULES.seconds,2);
+      }
+    }
+    q.restore();
+  }
+
+  function hud(v, touch) {
+    const {r,g:q,w,h,t} = v;
+    const a = r.wager?.phase === 'waiting' ? null : r.wager;
+    const small = h < 200, narrow = w < 400, banner = v.superT > 0;
+    const tut = G.mode === 'tut', inf = G.mode === 'inf';
+    let bottom = 0;
+    if (r.combo || a) {
+      if (narrow || small || banner || tut) {
+        const belowCrash = small && narrow && a?.phase === 'loss' && r.st === 'crash';
+        const top = banner ? (small ? 65 : narrow ? 87 : 119) : tut ? 94 : belowCrash ? 88 : 35;
+        if (!tut || r.combo > 1) compact(v,top,a);
+        bottom = top+(r.combo ? 31 : 0)+(a ? 37 : 0);
+      } else {
+        const base = touch ? 80 : inf ? 68 : 51;
+        const scale = touch ? .84 : 1;
+        if (r.combo) {
+          const hit = OPT.shake ? clamp(1-(t-(v.impact ?? -1))*4,0,1) : 0;
+          const tier = OPT.shake ? clamp(1-(t-(v.tier ?? -1))*2.2,0,1) : 0;
+          q.save(); q.translate(Math.round(w-scale*(18+(r.combo === 1 ? 45*hit**3 : 0))),base);
+          q.scale(scale,scale); counter(v,hit,tier); q.restore();
+          bottom = base+50*scale;
+        }
+        if (a) {
+          const age = t-a.changed, won = a.phase === 'pay', lost = a.phase === 'loss', risk = a.phase === 'risk';
+          // Un cobro puede durar más que la propia racha. Se queda fijo
+          // mientras las últimas monedas llegan al marcador.
+          const y = lost && !r.combo ? base-6 : Math.round(base+59*scale);
+          const edge = lost ? '#fb4348' : won ? '#aff851' : risk ? '#ff487a' : '#ffdc40';
+          const bg = lost ? '#601730' : won ? '#065736' : risk ? '#6e124e' : '#65214b';
+          const enter = 1-ease.out(clamp(age/.24,0,1));
+          const leave = won || lost ? ease.in(clamp((age-1.69)/.24,0,1)) : 0;
+          const shift = OPT.shake ? 207*(enter+leave) : 0;
+          q.save(); q.translate(Math.round(w+scale*(shift-21)),y);
+          q.scale(scale,scale);
+          if (won || lost) payout(q,a,age,t,edge,bg,(y-14)/scale);
+          else offer(q,a,t,edge,bg);
+          q.restore();
+          bottom = y+64*scale;
+        }
+      }
+    }
+    if (r.bronca > 1.2 && !small && !banner) {
+      const y = Math.max(narrow ? 104 : 146, Math.ceil(bottom)+14);
+      // En una pantalla táctil el botón de turbo ocupa la esquina inferior.
+      const right = touch && y > 175 ? w-86 : w;
+      for (let i = 0; i < Math.floor(r.bronca); i++) {
+        const shoe = SPR['items.chancleta'];
+        drawC(q,shoe,right-16-i*15,y,15/shoe.h);
+      }
+      text(q,'BRONCA',right-8,y+11,'p8','red',1);
+    }
+  }
+
+  // Efectos detrás del piloto local. El factor de proyección adapta los
+  // tamaños de la vista completa a los tres formatos de pantalla dividida.
+  function rider(v, p, ground) {
+    const {r,t,g:q} = v, w = r.wager;
+    const hit = t-(v.impact ?? -1), tier = t-(v.tier ?? -1);
+    const age = t-(w?.changed ?? -5), paid = w?.phase === 'pay' && age < 1.6;
+    const doubled = w?.phase === 'decision' && w.amount > COMBO_RULES.prize;
+    const hot = r.combo >= COMBO_RULES.threshold;
+    if (!ground || (!hot && hit >= .3 && tier >= .35 && !paid && !doubled)) return;
+    const colors = trails[paid ? 4 : Math.min(3,r.mult-1)];
+    const few = QL.v || v.w < 400 || v.h < 200;
+    const scale = v.k/53;
+    q.save();
+    q.translate(ground.x,ground.y); q.scale(scale,scale);
+    if (r.y < .24 && (hot || hit < .28)) {
+      const pulse = paid ? 1.36 : hit < .28 ? 1.16 : 1;
+      const length = paid ? 102 : hot ? 73 : 48;
+      if (OPT.flash) q.globalCompositeOperation = 'lighter';
+      for (let s = -1; s <= 1; s += 2) for (let i = 0; i < (few ? 2 : 4); i++) {
+        const z = (t*3.31+i*.235)%1, d = length*z, end = length*(z+.2);
+        const dx = (i%2 ? 11 : 16)+s*r.lean*2;
+        const x = s*(dx+.78*d), y = -9+.44*d, x2 = s*(dx+.78*end), y2 = -9+.44*end;
+        q.globalAlpha = (paid ? .48 : .32)*(1-z);
+        poly(q,colors[0],x,y-2,x+s*8,y,x2+s*8,y2+4,x2,y2+4);
+        q.globalAlpha = Math.min(1,pulse*(1-z));
+        poly(q,colors[i%2],x,y,x+s*4,y,x2,y2+1,x2,y2);
+      }
+      if (OPT.flash) for (let i = 0; i < (few ? 6 : 17); i++) {
+        const z = (t*(1.3+(i%4)*.21)+i*.37)%1, sign = i%2 ? -1 : 1;
+        const x = sign*(12+z*(34+(i*23%51))), y = -7-4*(i%3)-z*(i*19%86)+z*z*58;
+        q.globalAlpha = (1-z)*.93;
+        poly(q,colors[i%3],x,y,x+sign*2,y-3,x+sign*7,y+((i%4)-2)*2);
+      }
+    }
+    if (OPT.flash && hit >= 0 && hit < .3) {
+      const a = hit/.3;
+      q.globalAlpha = .96*(1-a*a);
+      for (let i = 0; i < 10; i++) {
+        const angle = i*TAU/10+.2, dx = Math.cos(angle), dy = Math.sin(angle);
+        const d = 32+a*(32+(i%3)*9), s = 5*(1-a);
+        const x = dx*d, y = (p.y-ground.y)/scale-53+dy*d*.77;
+        poly(q,colors[i%3],x+dy*s,y-dx*s,x+dx*15,y+dy*12,x,y);
+      }
+    }
+    if (OPT.flash && tier >= 0 && tier < .35 && r.y < .4 && !paid) {
+      const z = tier/.35;
+      q.globalAlpha = (1-z)*.86;
+      for (let i = 0; i < 3; i++) {
+        q.lineWidth = 3-i; q.strokeStyle = colors[i];
+        q.beginPath(); q.ellipse(0,-4,21+z*100-i*5,5+z*18-i,0,0,TAU); q.stroke();
+      }
+    }
+    if ((paid || doubled) && age < 1.12) {
+      const amount = w.amount === COMBO_RULES.maxPrize ? 22 : 12;
+      for (let i = 0; i < amount; i += few ? 3 : 1) {
+        const z = (age-.04-i*.019)/.56;
+        if (z <= 0 || z >= 1) continue;
+        const sign = i%2 ? 1 : -1, arc = Math.sin(z*Math.PI);
+        const x = sign*((20+((17*i)%85))*arc+20+z*47);
+        const y = -15-(83+(i*71)%100)*arc-z*5;
+        q.globalAlpha = clamp(3*(1-z),0,1);
+        coin(q,x,y,11+(i%5),i+z*12);
+        if (i%3 === 1) spark(q,x+7,y-4,3);
+      }
+    }
+    q.restore();
+  }
+  return {hud,rider};
+})();
+
 /* ============================================================
    PANTALLAS
    ============================================================ */
@@ -2812,8 +3333,9 @@ const S_How = {
       const R = [['', 'TECLADO 1', 'TECLADO 2', 'JOYSTICK'], ['DOBLAR', 'A  D', '←→', 'CRUCETA / STICK'], ['SALTO', 'ESPACIO', 'J  O  NUM 0', 'A'], ['WILLY (MANTENÉ)', 'W', '↑', 'ARRIBA'], ['FRENO / DERRAPE', 'S', '↓', 'ABAJO'], ['GOLPE / TRUCO', 'F  O  Z', 'K  O  NUM 1', 'X'], ['TURBO / ÉXTASIS', 'G  O  X', 'L  O  NUM 2', 'B / RB / RT'], ['USAR ÍTEM', 'H  O  C', 'Ñ  O  NUM 3', 'Y / LB / LT'], ['PAUSA', 'ENTER', 'ENTER', 'START']]; const X = [26, 210, 350, 484];
       R.forEach((r, i) => { const y = 62 + i * 27; if (i) { g.fillStyle = i & 1 ? 'rgba(11,8,32,.55)' : 'rgba(11,8,32,.3)'; g.fillRect(14, y - 7, W - 28, 24); } r.forEach((c, j) => { c = c.replace('←→', 'FLECHAS').replace('↑', 'FLECHA ARRIBA').replace('↓', 'FLECHA ABAJO'); text(g, c, X[j], y + 2, 'p8', !i ? 'gold' : j ? 'white' : 'ice'); }); }); text(g, 'JUGANDO SOLO VALEN LOS DOS TECLADOS A LA VEZ. LA MOTO ACELERA SOLA.', W / 2, 322, 'p8', 'gold', .5);
     } else if (this.p === 1) {
-      const L = [['ADRENALINA', 'RASPÁ AUTOS ("CASI CASI"), HACÉ WILLY, PEGÁ, SALTÁ. CARGA LA BARRA.', 'items.nitro'], ['TURBO', 'UN CUARTO DE BARRA = PIQUE BRUTAL.', 'fx.fl2'], ['ÉXTASIS', 'BARRA LLENA + TURBO: INVENCIBLE, A 340 KM/H Y CON TU PODER ESPECIAL.', 'fx.hit1'], ['VIEJAS', 'DAN PUNTOS Y COMBO PERO TE FRENAN. SI JUNTÁS BRONCA, VUELAN CHANCLETAS.', 'coca.throw'], ['WILLY', 'MANTENÉ ARRIBA HASTA LO VERDE Y SOSTENELO A TOQUECITOS. EN ROJO, SOLTÁ.', 'yesi.wst'], ['SALTO Y REBOTE', 'CAÉ EN EL TECHO DE UN AUTO Y REBOTÁS. WILLY + SALTO PASA BONDIS.', 'pana.jump'], ['EN EL AIRE', 'GOLPE + DIRECCIÓN: TRUCOS. ABAJO: APLASTÓN QUE SACUDE TODO.', 'rappi.super']];
-      L.forEach((l, i) => { const y = 56 + i * 40; g.fillStyle = 'rgba(11,8,32,.5)'; g.fillRect(14, y, W - 28, 37); const s = SPR[l[2]]; drawC(g, s, 42, y + 18, 34 / Math.max(s.w, s.h)); text(g, l[0], 76, y + 4, 'b14', 'gold'); text(g, l[1], 76, y + 23, 'p8', 'white'); });
+      const L = [['ADRENALINA', 'RASPÁ AUTOS ("CASI CASI"), HACÉ WILLY, PEGÁ, SALTÁ. CARGA LA BARRA.', 'items.nitro'], ['TURBO', 'UN CUARTO DE BARRA = PIQUE BRUTAL.', 'fx.fl2'], ['ÉXTASIS', 'BARRA LLENA + TURBO: INVENCIBLE, A 340 KM/H Y CON TU PODER ESPECIAL.', 'fx.hit1'], ['VIEJAS', 'DAN PUNTOS Y COMBO PERO TE FRENAN. SI JUNTÁS BRONCA, VUELAN CHANCLETAS.', 'coca.throw'], ['WILLY', 'MANTENÉ ARRIBA HASTA LO VERDE Y SOSTENELO A TOQUECITOS. EN ROJO, SOLTÁ.', 'yesi.wst'], ['SALTO Y REBOTE', 'CAÉ EN EL TECHO DE UN AUTO Y REBOTÁS. WILLY + SALTO PASA BONDIS.', 'pana.jump'], ['EN EL AIRE', 'GOLPE + DIRECCIÓN: TRUCOS. ABAJO: APLASTÓN QUE SACUDE TODO.', 'rappi.super'],
+        ['¿UNA MÁS?  ·  COMBO 6', 'ESPERÁ 3 S Y COBRÁ 1.500. UN TRUCO CON CAÍDA PERFECTA DUPLICA EL EXTRA.', 'items.moneda']];
+      L.forEach((l, i) => { const y = 52 + i * 36; g.fillStyle = 'rgba(11,8,32,.5)'; g.fillRect(14, y, W - 28, 34); const s = SPR[l[2]]; drawC(g, s, 42, y + 17, 31 / Math.max(s.w, s.h)); text(g, l[0], 70, y + 3, 'b14', 'gold'); text(g, l[1], 70, y + 21, 'p8', 'white', 0, Math.min(1, 550 / textW(l[1], 'p8'))); });
     } else if (this.p === 2) {
       const D = ['', ' + LADO', ' + ARRIBA'], L = []; TGR.forEach((S, i) => S.forEach((a, j) => a.forEach(k => L.push([k, (i ? 'ÍTEM' : 'GOLPE') + D[j]])))); L.push(['slam', 'ABAJO']);
       L.forEach(([k, inp], i) => { const x = 14 + (i % 3) * 206, y = 54 + (i / 3 | 0) * 54, T = TRK[k], s = SPR['pana.' + (T ? T[3] : 'slam')]; g.fillStyle = i < 6 ? 'rgba(11,8,32,.55)' : 'rgba(90,10,80,.55)'; g.fillRect(x, y, 200, 50); if (s) { const c = 46 / Math.max(s.h, s.w); drawC(g, s, x + 26, y + 25, c, T && (T[4] === 'back' || T[4] === 'front') ? (T[4] === 'back' ? 1 : -1) * (FT * 3 % TAU) : 0); } text(g, T ? T[0] : 'APLASTÓN', x + 54, y + 10, 'p8', 'gold'); text(g, inp, x + 54, y + 24, 'p8', 'white'); text(g, T ? T[2] + ' PTS' : 'TERREMOTO', x + 54, y + 37, 'p8', 'ice'); }); text(g, 'REPETÍ PARA ALTERNAR. TRAS EL TRUCO, TOCÁ SALTO EN VERDE PARA CAER PERFECTO.', W / 2, 328, 'p8', 'gold', .5, .82);
@@ -2865,7 +3387,7 @@ const S_VsOpt = {
   draw() { const o = this.o, T = THEMES[TRACKS[o.tr].theme], bg = IMG[T.bg]; g.fillStyle = T.sky; g.fillRect(0, 0, W, H); g.drawImage(bg, -((FT * 14) % 100), 0, bg.width * 1.3, bg.height * 1.3); g.fillStyle = 'rgba(11,8,32,.62)'; g.fillRect(0, 0, W, H); header('ARMÁ LA CARRERA'); const L = [['PISTA', T.name], ['BOTS', o.bots ? o.bots : 'NINGUNO'], ['DIFICULTAD', DIFF[OPT.diff]], ['GANA', ['EL QUE LLEGA PRIMERO', 'EL QUE SUMA MÁS PUNTOS'][o.rule]], ['¡LARGAR!', '']]; L.forEach((l, i) => { const y = 92 + i * 40, s = this.i === i; if (s) { g.fillStyle = '#fff'; para(g, 38, y - 11, 556, 32, .5); g.fillStyle = i === 4 ? '#e06a10' : '#ff2d6a'; para(g, 40, y - 9, 552, 28, .5); } if (i === 4) text(g, l[0], W / 2, y - 6, 'k26', s ? 'gold' : 'grey', .5); else { text(g, l[0], 70, y, 'b14', s ? 'white' : 'grey'); text(g, (s ? '< ' : '') + l[1] + (s ? ' >' : ''), 566, y, 'b14', s ? 'gold' : 'white', 1); } }); hint(T.sub); }
 };
 /* ---------- tarjeta de nivel ---------- */
-const TIPS = ['TRAS UN TRUCO, TOCÁ SALTO EN VERDE PARA CAER PERFECTO', 'CUANTO MÁS FINITO PASÁS, MÁS ADRENALINA', 'EL MATE BAJA EL ALCOHOL ANTES DEL CONTROL', 'EN ÉXTASIS PODÉS REVENTAR COLECTIVOS', 'PEGALE A UN RIVAL JUSTO CUANDO VIENE UN TAXI', 'JUGÁ CON LA LARGADA: ACELERÁ EN LO VERDE', 'PONETE ATRÁS DE UN RIVAL: LA SUCCIÓN TE CHUPA', 'TRES VIEJAS SEGUIDAS ES CHUZA', 'VIEJAZO A FONDO, EN ÉXTASIS O CON TRUCO: FOTOMULTA Y BONUS', 'DERRAPÁ EN LAS CURVAS: FRENO + DIRECCIÓN', 'WILLY + SALTO = SÚPER SALTO: PASÁS BONDIS POR ARRIBA', 'CAÉ CON ARRIBA APRETADO Y ENGANCHÁS WILLY: EL COMBO SIGUE', 'EN EL AIRE Y EN WILLY EL COMBO NO SE CORTA', 'EN EL AIRE, ABAJO ES APLASTÓN', 'HAY 13 TRUCOS: PROBÁ GOLPE E ÍTEM CON CADA DIRECCIÓN', 'TERMINÁ UN TRUCO AL RAS DEL PISO Y SALÍS CON TURBO', 'CON LA RUEDA LEVANTADA LE PEGÁS AL DE ADELANTE', 'EL QUE TE VOLTEÓ QUEDA MARCADO: VENGANZA PAGA 5000'];
+const TIPS = ['COMBO 6 · ESPERÁ 3 SEGUNDOS Y COBRÁ 1.500 PUNTOS', '¿UNA MÁS? UN TRUCO CON CAÍDA PERFECTA DUPLICA EL EXTRA', 'TRAS UN TRUCO, TOCÁ SALTO EN VERDE PARA CAER PERFECTO', 'CUANTO MÁS FINITO PASÁS, MÁS ADRENALINA', 'EL MATE BAJA EL ALCOHOL ANTES DEL CONTROL', 'EN ÉXTASIS PODÉS REVENTAR COLECTIVOS', 'PEGALE A UN RIVAL JUSTO CUANDO VIENE UN TAXI', 'JUGÁ CON LA LARGADA: ACELERÁ EN LO VERDE', 'PONETE ATRÁS DE UN RIVAL: LA SUCCIÓN TE CHUPA', 'TRES VIEJAS SEGUIDAS ES CHUZA', 'VIEJAZO A FONDO, EN ÉXTASIS O CON TRUCO: FOTOMULTA Y BONUS', 'DERRAPÁ EN LAS CURVAS: FRENO + DIRECCIÓN', 'WILLY + SALTO = SÚPER SALTO: PASÁS BONDIS POR ARRIBA', 'CAÉ CON ARRIBA APRETADO Y ENGANCHÁS WILLY: EL COMBO SIGUE', 'EN EL AIRE Y EN WILLY EL COMBO NO SE CORTA', 'EN EL AIRE, ABAJO ES APLASTÓN', 'HAY 13 TRUCOS: PROBÁ GOLPE E ÍTEM CON CADA DIRECCIÓN', 'TERMINÁ UN TRUCO AL RAS DEL PISO Y SALÍS CON TURBO', 'CON LA RUEDA LEVANTADA LE PEGÁS AL DE ADELANTE', 'EL QUE TE VOLTEÓ QUEDA MARCADO: VENGANZA PAGA 5000'];
 const S_Card = {
   enter() { this.tip = pick(TIPS); SND.music(null); SND.play('siren', .4); }, tick() { if (FT > 4.2 || (FT > .8 && (anyP('a') || anyP('s')))) startRace(); }, esc() { go(S_Menu); },
   draw() {

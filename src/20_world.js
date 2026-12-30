@@ -21,6 +21,7 @@ class Racer {
     this.ch = ch; this.C = CHARS[ch]; this.col = 0; this.human = human; this.name = name || this.C.name; this.z = 46 - Math.floor(grid / 2) * 5 - (grid & 1) * 2; this.x = grid & 1 ? 2.2 : -2.2;
     if (grid % 4 > 1) this.x *= 2; this.y = 0; this.vy = 0; this.v = 0; this.vx = 0; this.lean = 0; this.st = 'ride'; this.t = 0; this.hp = this.C.hp; this.adr = 25; this.item = null; this.n = 0;
     this.score = 0; this.combo = 0; this.cT = 0; this.maxC = 0; this.turbo = 0; this.ext = 0; this.inv = 0; this.alc = 0; this.casco = 0; this.stun = 0; this.slow = 0; this.atk = 0; this.atkS = -1; this.atkK = 0; this.pitch = 0; this.trick = 0; this.drift = 0; this.draft = 0; this.wT = 0; this.sway = rnd(9); this.done = 0; this.place = grid + 1; this.lives = 3; this.flash = 0; this.bump = 0; this.multa = 0; this.lastA = null; this.near = new Map(); this.bronca = 0;
+    this.wager = null; this.wagerUsed = false;
     this.stat = { casi: 0, viejas: 0, ko: 0, choques: 0, willy: 0, max: 0, coins: 0, extasis: 0, trucos: 0, saltos: 0, reb: 0, bondi: 0, wmax: 0, slams: 0, chuza: 0 };
     this.in = { x: 0, up: 0, dn: 0, a: 0, b: 0, c: 0, pa: 0, pb: 0, pc: 0 };
     this.ai = { tx: this.x, t: 0, skill: rnd(.75, 1), agg: rnd(.3, 1), itT: 2, wob: rnd(9), top: rnd(-.015, .02) };
@@ -64,7 +65,6 @@ function hitFx(z, x, y, k = 0, size = 2.2, v = 0) { part({ z: z - .2, x, y, vz: 
 
 /* ---------- puntaje, combo, adrenalina ---------- */
 function score(r, pts, label, sty) { const p = Math.round(pts * r.mult * (r.human < 0 ? .5 : 1)); r.score += p; if (label) pop(r, label + ' +' + p, sty); else return p; }
-function combo(r, n = 1) { const m0 = r.mult; r.combo += n; r.cT = 4; r.maxC = Math.max(r.maxC, r.combo); if (r.human >= 0) { SND.blip(r.combo); if (r.mult > m0) { const v = view(r); v && (v.multT = 1); if (r.mult === 3) vo('combo', r); if (r.mult === 5) vo('brutal', r); if (r.mult === 8) vo('leyenda', r); } } }
 function adren(r, a) { if (r.ext > 0) return; const b = r.adr; r.adr = clamp(r.adr + a * r.C.adr * (r.human < 0 ? .42 : 1), 0, 100); if (b < 100 && r.adr >= 100 && r.human >= 0) { say(r, '¡ÉXTASIS LISTO!', 'pink'); SND.play('powerup', .7); } }
 function hitstop(r, t) { if (G.humans.length <= 1 && r.human >= 0) G.hs = Math.max(G.hs, t); }
 
@@ -76,7 +76,7 @@ function crash(r, why, from) {
   r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.cvy = 6 + r.v * .07; r.crot = 0; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
   boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7); spark(r, 14);
   sfx('crash', r); sfx('explosion', r, .7); shake(r, 1); hitstop(r, .13);
-  if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); r.combo = 0; r.adr = Math.max(0, r.adr - 18);
+  if (r.combo > 5) pop(r, 'COMBO PERDIDO', 'red'); breakCombo(r); r.adr = Math.max(0, r.adr - 18);
   if (from && from !== r) { r.venge = from; if (from.venge === r) { from.venge = null; score(from, 5000, '¡VENGANZA!', 'red'); vo('venganza', from, 1); from.stat.veng = 1; }
     from.stat.ko++; score(from, 2500, '¡KO A ' + r.name + '!', 'fire'); adren(from, 25); combo(from, 3); if (from.human >= 0) say(from, '¡KO!', 'fire', 1); }
   if (r.human >= 0) { SND.duck(.9); SND.rider(r, 'crash'); const v = view(r); v && (v.crashT = 1); }
@@ -221,7 +221,9 @@ function stepRace() {
     else if (a.pitch > .3 && dz > -.5 && dz < 2.4 && dx < 1.05 && Math.abs(a.y - b.y) < .8 && !a.bump) { a.bump = .5; b.bump = .5; b.stun = .5; b.vx += sgn(b.x - a.x || rnd() - .5) * 12; b.v = Math.min(b.v * .8, a.v * .85); score(a, 700, '¡RUEDAZO!', 'fire'); combo(a, 2); adren(a, 12); sfx('punch', a); shake(a, .4); shake(b, .6); hitstop(a, .06); hitFx(b.z, b.x, 1.3, 2, 3, b.v); hurt(b, 26, a); } }
   // choques entre corredores
   for (let i = 0; i < R.rs.length; i++) for (let j = i + 1; j < R.rs.length; j++) { const a = R.rs[i], b = R.rs[j]; if (a.st === 'crash' || b.st === 'crash' || a.done || b.done) continue; const dz = a.z - b.z, dx = a.x - b.x; if (Math.abs(dz) < 1.7 && Math.abs(dx) < .95 && Math.abs(a.y - b.y) < 1.2) { const s = dx < 0 ? -1 : 1; const ma = a.ext > 0 ? 9 : a.C.pow, mb = b.ext > 0 ? 9 : b.C.pow, k = 6.5; a.vx += s * k * mb / (ma + mb) * 1.6; b.vx -= s * k * ma / (ma + mb) * 1.6; a.x += s * .06; b.x -= s * .06; if (a.ext > 0 && b.ext <= 0) { hurt(b, 60, a); b.stun = .4; } if (b.ext > 0 && a.ext <= 0) { hurt(a, 60, b); a.stun = .4; } if (!a.bump && !b.bump) { spark(a, 5, -s); sfx('punch', a, .5, 1.6); shake(a, .16); shake(b, .16); } a.bump = b.bump = .25; } }
-  stepLadies(); stepShots(); if (R.mode === 'tut') stepTut(); else stepMissions();
+  stepLadies(); stepShots();
+  for (const r of R.humans) stepWager(r);
+  if (R.mode === 'tut') stepTut(); else stepMissions();
   for (let i = R.parts.length - 1; i >= 0; i--) { const p = R.parts[i]; p.t += DT; if (p.t >= p.life) { R.parts[i] = R.parts[R.parts.length - 1]; R.parts.pop(); continue; } p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.vy -= p.g * DT; p.rot += p.vr * DT; if (p.g && p.y < .1) { p.y = .1; p.vy *= -.45; p.vx *= .6; p.vz *= .7; } }
   // posiciones
   if (R.mode !== 'inf') { const rk = [...R.rs].sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.z - a.z); rk.forEach((r, i) => { const p = i + 1; if (R.time > 3 && p < r.place && r.human >= 0 && !r.done) { const o = R.rank[p - 1]; const ps = rk[i + 1]; pop(r, 'PASASTE A ' + (ps || r).name, 'green'); adren(r, 6); if (ps && Math.abs(ps.z - r.z) < 15 && r.y < .1 && r.atk <= 0) { bubble(r); if (p > 1) SND.rider(r, r.ch === 'multa' && ps.pitch > .3 ? 'willy' : 'pass'); } if (p === 1) { say(r, '¡PRIMERO!', 'gold', 1); vo('primero', r); } } if (R.time > 3 && p < r.place && r.human < 0 && !r.done && rk[i + 1] && rk[i + 1].human >= 0 && Math.abs(rk[i + 1].z - r.z) < 15 && !(r.bubT > 0)) { bubble(r); sfx('nearmiss', rk[i + 1], .6); } r.place = p; }); R.rank = rk; }
@@ -231,7 +233,7 @@ function stepRacer(r) {
   const R = G, C = r.C, tr = R.tr, I = r.in; const inf = R.mode === 'inf';
   if (r.human < 0 || r.done || R.demo || R.auto) think(r);
   for (const k of ['turbo', 'inv', 'stun', 'atk', 'flash', 'bump', 'multa', 'hurtT', 'lastT', 'lt', 'itT', 'wave', 'fr', 'jb', 'landT', 'bubT', 'panT', 'padT']) if (r[k] > 0) r[k] = Math.max(0, r[k] - DT);
-  if (r.cT > 0 && !(r.y > .05 || r.pitch > .3) && (r.cT -= DT) <= 0) { if (r.combo > 8 && r.human >= 0) pop(r, 'COMBO x' + r.combo + '!', 'gold'); r.combo = 0; }
+  if (r.cT > 0 && !(r.y > .05 || r.pitch > .3) && (r.cT -= DT) <= 0) { if (r.combo > 8 && r.human >= 0) pop(r, 'COMBO x' + r.combo + '!', 'gold'); breakCombo(r); }
   if (r.hurtT <= 0 || !r.hurtT) r.hp = Math.min(C.hp, r.hp + 5 * DT); r.alc = Math.max(0, r.alc - 2.2 * DT); r.bronca = Math.max(0, r.bronca - .035 * DT);
   if (R.state === 'cd') { r.v = 0; r.rev = clamp((r.rev || 0) + (I.up || I.b ? .8 : -1.4) * DT, 0, 1); if (I.pa) startAtk(r); I.pa = I.pb = I.pc = I.pj = I.pd = 0; if (r.rev > .3 && rnd() < .3) dust(r); return; }
   if (r.st === 'crash') {
@@ -317,7 +319,7 @@ function stepRacer(r) {
   // --- metas y controles
   for (const g of tr.gates) if (r.z >= g.z && !(r.gt || (r.gt = new Set())).has(g)) {
     r.gt.add(g);
-    if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.multaBy = null; r.v *= .5; r.score = Math.max(0, r.score - 1500); r.combo = 0; r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
+    if (g.kind === 'control') { if (r.alc > 30 && r.ext <= 0) { r.multa = 1.7; r.multaBy = null; r.v *= .5; r.score = Math.max(0, r.score - 1500); breakCombo(r); r.alc *= .4; say(r, '¡POSITIVO! ¡SOPLÁ, SOPLÁ!', 'red'); vo('soplaste', r, 1); sfx('whistle', r); shake(r, .4); } else { score(r, 1500, 'ALCOHOLEMIA OK', 'green'); if (r.human >= 0) { say(r, '¡LIMPITO!', 'green'); vo('limpio', r, 1); } adren(r, 10); } }
     if (g.kind === 'record') { say(r, '¡NUEVO RÉCORD!', 'pink', 1); vo('record', r, 1); sfx('crowd', r); adren(r, 30); score(r, 3000); }
     if (g.kind === 'stage') { r.lives = Math.min(5, r.lives + 1); say(r, '¡NUEVO BARRIO! +1 VIDA', 'gold', 1); vo('nuevo', r); sfx('crowd', r); score(r, 5000); }
     if (g.kind === 'finish') { r.done = R.time; r.finPlace = r.place; R.fin++; if (r.human >= 0) { r.ext = 0; SND.ext(0); r.stop = 1; score(r, [10000, 7000, 5000, 3500, 2500, 1500, 1000, 500][r.place - 1] || 300); say(r, r.place === 1 ? '¡¡GANASTE!!' : r.place + '° PUESTO', r.place === 1 ? 'gold' : r.place < 5 ? 'ice' : 'red', 1); if (r.place === 1 || r.place > 3) vo(r.place === 1 ? 'gana' : 'perdiste', r, 2); else SND.voice(r.ch + '2', 0, true); sfx('crowd', r); if (R.humans.length === 1) R.slowT = 1.2; } }

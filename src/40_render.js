@@ -23,7 +23,7 @@ function banner(kind) {
 
 class View {
   constructor(r, x, y, w, h) {
-    this.r = r; this.X = x; this.Y = y; this.w = w; this.h = h; [this.c, this.g] = mkc(w, h); this.cx = r.x * .8; this.trauma = 0; this.pops = []; this.co = null; this.bgx = 0; this.t = 0; this.f = 1; this.multT = 0; this.zoomT = 0; this.superT = 0; this.n = 0; this.sh = [0, 0]; this.shown = 0;
+    this.r = r; this.X = x; this.Y = y; this.w = w; this.h = h; [this.c, this.g] = mkc(w, h); this.cx = r.x * .8; this.trauma = 0; this.pops = []; this.co = null; this.bgx = 0; this.t = 0; this.f = 1; this.zoomT = 0; this.superT = 0; this.n = 0; this.sh = [0, 0]; this.shown = 0;
     const small = h < 200; this.k = w >= 600 ? (small ? 34 : 53) : (small ? 27 : 38); this.F0 = w >= 600 ? (small ? 215 : 360) : (small ? 170 : 290); this.hy = h * (small ? .40 : .45); this.gy = h * (small ? .93 : .915); this.camH = (this.gy - this.hy) / this.k;
     this.SX = new Float32Array(120); this.SY = new Float32Array(120); this.SC = new Float32Array(120);
   }
@@ -31,7 +31,7 @@ class View {
   pop(s, sty = 'white') { this.pops.push({ s, sty, t: 0 }); if (this.pops.length > (this.h < 200 ? 3 : 5)) this.pops.shift(); }
   tick(dt) { // tiempo real
     const r = this.r; this.t += dt; this.trauma = Math.max(0, this.trauma - dt * 1.7); const s = this.trauma * this.trauma * OPT.shake, m = this.h < 200 ? .5 : 1; this.sh = [Math.sin(this.t * 71) * 13 * s * m, Math.sin(this.t * 93) * 9 * s * m];
-    for (const k of ['multT', 'zoomT', 'superT', 'crashT', 'noT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt * (k === 'multT' ? 3 : k === 'zoomT' ? 4 : 1)); if (this.co && (this.co.t += dt) > (this.co.big ? 1.7 : 1.2)) this.co = null; for (const p of this.pops) p.t += dt; this.pops = this.pops.filter(p => p.t < 1.15);
+    for (const k of ['zoomT', 'superT', 'crashT', 'noT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt * (k === 'zoomT' ? 4 : 1)); if (this.co && (this.co.t += dt) > (this.co.big ? 1.7 : 1.2)) this.co = null; for (const p of this.pops) p.t += dt; this.pops = this.pops.filter(p => p.t < 1.15);
     if (this.fm) this.fm.t += dt;
     const f = r.ext > 0 ? .74 : r.turbo > 0 ? .82 : 1 - clamp((r.v - 50) / 60, 0, .1); this.f += (f - (this.zoomT > .5 ? .03 : 0) - this.f) * Math.min(1, dt * 6); this.shown += (r.score - this.shown) * Math.min(1, dt * 9);
     this.pt = (this.pt || 0) + (G.tr.slope(r.z) * 46 - (this.pt || 0)) * .08; this.yy = lerp(this.yy || 0, r.st === 'crash' ? 0 : r.y * .7, .35); const sg = G.tr.seg(r.z); this.bgx += sg.c * r.v * dt * 300; const tx = clamp(r.x, -8, 8) * (this.w < 400 ? .94 : .8); this.cx += (tx - this.cx) * Math.min(1, dt * 9);
@@ -97,6 +97,7 @@ class View {
   racer(q, r) {
     if (r.out) return; const me = r === this.r, K = 1.25, tm = G.t, ref = 127; let f = 'ride', flip = false, rot = 0; const pit = r.pitch || 0; const p = this.proj(r.z, r.x, r.y); if (!p) return; const g0 = r.y > 0 ? this.proj(r.z, r.x, 0) : p, hm = RH * K, sc = hm * p.s / ref; const S = n => chS(r.ch, n, r.col);
     if (r.st === 'crash') { const c = this.proj(r.z, r.x + Math.sin(r.crot) * .3, r.cy); this.shadow(q, g0, 1.6); drawC(q, r.flash > 0 ? sil(S('crash'), '#fff') : S('crash'), c.x, c.y - .85 * p.s, sc, r.cy < .02 && Math.abs(r.cvy) < 1 ? -1.35 : r.crot * 2.2); return; }
+    if (me && r.human >= 0 && r.combo && !r.done && !r.ext && G.mode !== 'tut') comboFX.rider(this, p, g0);
     this.shadow(q, g0, r.ch === 'norma' ? 1.7 : 1.25, r.y > 2 ? .5 : 1);
     if (r.inv > .3 && r.ext <= 0 && 0) return;
     const L = Math.abs(r.lean); if (r.done && r.finPlace <= 3 || G.podium) f = 'win'; else if (r.atk > .04) { f = r.atkK ? 'kick' : 'hit'; flip = r.atkS > 0; } else if (r.y > .05) f = r.slam ? 'slam' : r.trick > 0 && r.trick < .96 ? TRK[r.trK][3] : 'jump'; else if (r.stun > .1 && !(r.spin > 0)) { f = 'panic'; flip = r.vx < 0; } else if (pit > .1) f = pit < .36 || pit > .88 ? 'wheelie' : r.wT > 3 && (r.wT % 2.4) > 1.1 ? 'wone' : 'wst'; else if (r.panT > 0 && L < .5) f = 'taunt'; else if (L > .62) f = 'lean2'; else if (L > .2) f = 'lean1'; if (f === 'lean1' || f === 'lean2') flip = r.lean > 0; if (f === 'wheelie' || f === 'wst' || f === 'wone') rot = r.lean * .16 + (pit > .36 ? Math.sin(tm * 5) * .03 : 0); else if (r.y > .05 && !(r.trick > 0)) rot = r.lean * .22; else if (f === 'ride' || f === 'lean1') rot = r.lean * .07; if (r.spin > 0) { flip = Math.sin(r.spin * 26) > 0; f = 'lean1'; rot = Math.sin(r.spin * 20) * .3; } if (r.trick > 0) { const u = 1 - r.trick, mv = TRK[r.trK][4]; if (mv === 'back') rot = r.trD * ease.io(u) * TAU; else if (mv === 'front') rot = -r.trD * ease.io(u) * TAU; else if (mv === 'spin') { flip = Math.cos(u * TAU * 2) < 0; rot = r.trD * Math.sin(u * TAU) * .25; } else if (mv === 'whip') { flip = (u * 4 | 0) & 1 ? r.trD > 0 : r.trD < 0; rot = r.trD * Math.sin(u * Math.PI) * .35; } else if (mv === 'surf') rot = Math.sin(u * TAU * 1.5) * .22; else rot = Math.sin(u * Math.PI) * r.trD * .14; }

@@ -27,6 +27,8 @@ function beginStunt(r) {
   }
   const st = r.stunts || (r.stunts = {points:0, count:0, tap:null, ras:false});
   st.start = G.t;
+  // Saltar solo no arriesga el extra. Hace falta iniciar un truco.
+  if (r.wager?.phase === 'decision' && r.inv <= 0) setWagerPhase(r, 'risk');
   trickTakeSound(r);
 }
 

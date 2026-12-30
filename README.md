@@ -50,6 +50,18 @@ Mantené **Salto** para ganar altura. Ya en el aire, tocá **Golpe** o **Ítem**
 
 El toque es opcional. Sin él, conservás el puntaje y el turbo habitual de los trucos completados. Un truco al ras también puede terminar en un aterrizaje perfecto. El aplastón sigue funcionando con Abajo.
 
+### Combos de barrio · ¿Una más?
+
+El multiplicador sube cada tres acciones hasta ×9. La barra bajo el contador muestra cuánto tiempo queda para seguir la racha. En el aire o con la rueda levantada, ese reloj se detiene.
+
+Al llegar a **combo 6** podés cobrar **1.500 puntos extra**. Si estás en el aire, la oferta aparece cuando aterrizás.
+
+- **Cobrar.** Dejá pasar tres segundos sin iniciar otro truco. Podés seguir manejando y saltar para esquivar autos.
+- **Arriesgar.** Empezá un truco antes de que se agote la oferta. Completalo y tocá **Salto** en verde al caer. Ganás **3.000** y tenés otros tres segundos para elegir. Con otro perfecto cobrás **6.000** al instante.
+- **Perder el extra.** Si el aterrizaje no es perfecto o se corta la racha antes de cobrar, perdés el premio pendiente. Conservás los puntos que ya sumaste.
+
+Hay una oferta por racha y por jugador en Campeonato, Versus e Infinito. El premio es fijo y se suma una sola vez. La meta o activar Éxtasis durante la decisión cobran el extra pendiente. Si ya empezaste el truco, Éxtasis no te salva de una mala caída.
+
 ### Turbos de barrio
 
 Con un cuarto de barra, tocá Turbo para un pique de 1,5 segundos. Con la barra llena, el mismo botón activa **Éxtasis** durante 7 segundos. El cartel de cada piloto entra en cinco golpes de sonido y deja la pista a la vista.
@@ -103,6 +115,7 @@ Si ya tenés un ejecutable de Chrome o Chromium, podés definir `CHROME_PATH` co
 | `npm run test:runner` | Un arranque correcto debe devolver 0. Una excepción, un error de consola o una espera vencida deben devolver 1. |
 | `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección y prioridad frente a los combos. Verifica los carteles, sonidos, estelas, poderes y remates de Éxtasis, el turbo corto y la pantalla dividida. |
 | `node tools/trucos.mjs` | Comprueba ambos límites del aterrizaje perfecto, los intentos tempranos, la caída del súper salto, el aplastón, el choque al caer mal y la independencia entre jugadores. |
+| `node tools/combos.mjs` | Prueba los tres premios, la cuenta atrás, la pausa, el riesgo, las caídas, la meta y la independencia de las rachas en pantalla dividida. |
 | `node tools/touch.mjs` | Ejecuta sólo la prueba táctil. Los guiones de navegador en `tools/` aceptan una URL alternativa como primer argumento. |
 
 Las capturas quedan en `shots/`. Para reproducir otra secuencia de entradas, definí `CV2_SEED` con un número entero. La prueba de rendimiento controla que la carrera avance y los tiempos sean válidos. Para exigir un límite al percentil 95 del tiempo de lógica y dibujo, definí `CV2_P95_MS` en un equipo de referencia. Los FPS dependen del hardware.

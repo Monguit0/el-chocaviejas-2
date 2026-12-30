@@ -1,10 +1,28 @@
 import assert from 'node:assert/strict';
-import { S, ev, step, until, frame, fin } from './play.mjs';
+import { S, ev, step, until, shot, fin } from './play.mjs';
 
 await ev('CV2.man(true)');
 await S('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
 // Chrome agrupa los movimientos táctiles y los cambios de tamaño hasta el próximo fotograma.
 const renderTurn = () => ev("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+// Tras rotar, Chromium puede tardar un cuadro en presentar el lienzo WebGL.
+// Mantener el dibujo activo durante la captura sin avanzar la simulación.
+async function frame(id) {
+  await ev(() => {
+    CV2.draw();
+    function present() {
+      CV2.POSTD();
+      window.touchFrame = requestAnimationFrame(present);
+    }
+    window.touchFrame = requestAnimationFrame(present);
+  });
+  try {
+    await renderTurn();
+    await shot(id);
+  } finally {
+    await ev(() => cancelAnimationFrame(window.touchFrame));
+  }
+}
 async function resize(width, height) {
   await S('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 2, mobile: true});
   await renderTurn();
@@ -159,21 +177,37 @@ await ev(() => {
   Object.assign(g.humans[0],{x:0,z:100,v:55});
 });
 await step(2);
-await down(2,...await center('#pads [data-k=j]'));
-await step(8);
-await down(3,...await center('#pads [data-k=a]'));
-await step(2);
-await up(3);
-await step(16);
-await up(2);
-await until('CV2.G.humans[0].stat.trucos === 1',30);
-await until('CV2.G.humans[0].vy < 0 && landingSteps(CV2.G.humans[0]) <= 7', 40);
-await down(4,...await center('#pads [data-k=j]'));
-await step(2);
-await up(4);
-await until('CV2.G.humans[0].y === 0', 12);
-await step(7);
-assert.ok(await rider('r.stat.perfects === 1 && r.y === 0 && !r.jb'), 'Aterrizaje perfecto táctil sin salto extra');
+async function perfectTouch(n) {
+  await down(2,...await center('#pads [data-k=j]'));
+  await step(8);
+  await down(3,...await center('#pads [data-k=a]'));
+  await step(2);
+  await up(3);
+  await step(16);
+  await up(2);
+  if (n > 3) assert.equal(await rider('r.wager?.phase'), 'risk', 'El truco táctil arriesga el premio');
+  await until('CV2.G.humans[0].stat.trucos === ' + n,30);
+  await until('CV2.G.humans[0].vy < 0 && landingSteps(CV2.G.humans[0]) <= 7', 40);
+  await down(4,...await center('#pads [data-k=j]'));
+  await step(2);
+  await up(4);
+  await until('CV2.G.humans[0].y === 0', 12);
+  await step(7);
+  assert.ok(await rider('r.stat.perfects === ' + n + ' && r.y === 0 && !r.jb'), 'Aterrizaje perfecto táctil sin salto extra');
+}
+await perfectTouch(1);
 await frame('p_perfecto');
-console.log('Táctil OK en celular y tablet. Versus, willy, súper salto, truco, turbo, pausa y aterrizaje perfecto.');
+await resize(844,390);
+await perfectTouch(2);
+await perfectTouch(3);
+assert.deepEqual(await rider('[r.combo,r.wager?.phase,r.wager?.amount]'), [6,'decision',1500]);
+await step(24);
+await frame('p_una_mas');
+await perfectTouch(4);
+assert.deepEqual(await rider('[r.wager?.phase,r.wager?.amount]'), ['decision',3000]);
+await perfectTouch(5);
+assert.deepEqual(await rider('[r.wager?.phase,r.wager?.amount]'), ['pay',6000]);
+await step(21);
+await frame('p_premio');
+console.log('Táctil OK en celular y tablet. Versus, willy, súper salto, truco, turbo, pausa, aterrizaje perfecto y ¿Una más? hasta 6.000.');
 await fin();
