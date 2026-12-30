@@ -66,6 +66,7 @@ function drawHUD(v) {
   // cuenta regresiva
   if (G.state === 'cd' && !demo) { const t = G.cd - .6, n = Math.ceil(t); if (n > 0 && n <= 3) { const f = n - t; text(q, n, w / 2, h * .3, 'k44', 'fire', .5, lerp(sm ? 2.6 : 4, sm ? 1.3 : 2, ease.out(clamp(f * 3, 0, 1)))); } if (r.human >= 0) { const bw = 90, bx = w / 2 - bw / 2, by = h * .62; bar(q, bx, by, bw, 7, r.rev || 0, ['#fff', '#ffb02a', '#e04010'], .5); q.fillStyle = 'rgba(120,255,80,.55)'; q.fillRect(bx + bw * .55, by - 2, bw * .4, 11); text(q, touchOn ? 'STICK ARRIBA: ACELERÁ EN LO VERDE' : 'ARRIBA: ACELERÁ EN LO VERDE', w / 2, by - 13, 'p8', 'white', .5); } }
   if (G.goT > 0) text(q, '¡A FONDO!', w / 2, h * .32, big ? 'k44' : 'k26', 'gold', .5, 1 + (G.goT > .95 ? (G.goT - .95) * 12 : 0));
+  if (!demo && r.human >= 0 && r.stunts) stuntHUD(v);
   // corte de súper estilo SNK
   if (v.superT > 0 && r.ch === 'rappi') drawFiveStars(v);
   else if (v.superT > 0) drawSuperBanner(v);

@@ -12,6 +12,7 @@ const scenarios = [
   ['Cambio de dispositivo, audio y demo', 'e2e2'],
   ['Entrenamiento, progreso, revancha e infinito', 'e2e3'],
   ['Trece trucos, ayuda, final y colores', 'e2e4'],
+  ['Aterrizajes de precisión y pantalla dividida', 'trucos'],
   ['Controles táctiles y rotación', 'touch'],
   ['Quince carreras en cinco pistas', 'sim'],
   ['Fotomultas individuales y en pantalla dividida', 'foto'],

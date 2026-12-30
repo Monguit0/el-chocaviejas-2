@@ -133,6 +133,15 @@ await frame('p6');
 await canvas(320, 184);
 await step(10);
 assert.ok(await ev('!CV2.S.S_Race.pause') && await ev('CV2.G.time') > paused, 'Seguir carrera');
+// Volver a tocar Salto durante el descenso de la misma maniobra.
+await until('CV2.G.humans[0].vy < 0 && landingSteps(CV2.G.humans[0]) <= 7', 40);
+await down(4,...await center('#pads [data-k=j]'));
+await step(2);
+await up(4);
+await until('CV2.G.humans[0].y === 0', 12);
+await step(7);
+assert.ok(await rider('r.stat.perfects === 1 && r.y === 0 && !r.jb'), 'Aterrizaje perfecto táctil sin salto extra');
+await frame('p_perfecto');
 await resize(390, 844);
 const [px, py] = await center('#zone');
 await down(1,px,py);

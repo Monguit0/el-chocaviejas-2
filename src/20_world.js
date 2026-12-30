@@ -72,6 +72,7 @@ function crash(r, why, from) {
   if (r.st === 'crash' || r.inv > 0 || r.done) return;
   if (r.ext > 0) return;
   if (r.casco) { r.casco = 0; r.inv = 1.2; r.v *= .6; r.flash = .25; hitFx(r.z, r.x, 1.4, 1, 3, r.v); debris(r.z, r.x, r.v, ['casco'], 1); say(r, '¡TE SALVÓ EL CASCO!', 'ice'); sfx('punch', r); shake(r, .6); hitstop(r, .08); return; }
+  resetStunts(r);
   r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.cvy = 6 + r.v * .07; r.crot = 0; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
   boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7); spark(r, 14);
   sfx('crash', r); sfx('explosion', r, .7); shake(r, 1); hitstop(r, .13);
@@ -257,6 +258,7 @@ function stepRacer(r) {
   if (Math.abs(r.x) > WALK - .5) { const s = sgn(r.x); r.x = s * (WALK - .5); if (r.vx * s > 5 && !r.bump) { r.bump = .3; r.v *= .92; spark(r, 8, s); sfx('punch', r, .5, 1.3); shake(r, .3); } r.vx = -s * 3.5; }
   if (off && !air && rnd() < .25) dust(r); r.lean += (clamp(r.vx / 11 + (r.drift ? r.drift * .5 : 0), -1, 1) - r.lean) * Math.min(1, 11 * DT);
   if (stepWheelie(r, I)) return;
+  if (r.stunts?.ground && G.t - r.stunts.ground > 1.12) r.stunts = null;
   if (stepAir(r, I)) return;
   if (R.state === 'run') {
     if (I.pa) { if (r.y > .3) { if (!r.trick && !r.slam) startTrick(r, 0); } else startAtk(r); } if (I.pb && !r.done) startTurbo(r); if (I.pc && !r.done) { if (r.y > .3 && r.human >= 0 && !R.auto && !R.demo) { if (!r.trick && !r.slam) startTrick(r, 1); } else useItem(r); }
@@ -303,7 +305,7 @@ function stepRacer(r) {
     else if (o.t === 'empanada') { o.off = R.t + 9; r.hp = C.hp; score(r, 1000, '¡EMPANADA!', 'gold'); combo(r); sfx('powerup', r, .6, 1.2); }
     else if (o.t === 'casco') { o.off = R.t + 9; r.casco = 1; score(r, 200, 'CASCO PUESTO', 'ice'); sfx('powerup', r, .7, .9); }
     else if (o.t === 'nitro') { o.off = R.t + 9; adren(r, 40); score(r, 200, '¡NITRO!', 'fire'); sfx('powerup', r, .7, 1.1); }
-    else if (o.t === 'ramp') { if (r.y < .1 && ad < 1.35 && r.vy <= 0) { const sj = r.jb > 0 || r.pitch > .3; r.vy = 6.8 + r.v * .072 + (sj ? 2.8 : 0); r.jb = 0; r.y = .05; r.airT = 0; r.pitch = 0; r.jmp = 0; r.chain = 0; r.tn = 0; sfx('turbo', r, .5, 1.5); shake(r, .3); say(r, sj ? '¡SÚPER RAMPA!' : '¡VOLÁ!', sj ? 'pink' : 'ice'); if (sj) score(r, 800); } }
+    else if (o.t === 'ramp') { if (r.y < .1 && ad < 1.35 && r.vy <= 0) { resetStunts(r); const sj = r.jb > 0 || r.pitch > .3; r.vy = 6.8 + r.v * .072 + (sj ? 2.8 : 0); r.jb = 0; r.y = .05; r.airT = 0; r.pitch = 0; r.jmp = 0; r.chain = 0; r.tn = 0; sfx('turbo', r, .5, 1.5); shake(r, .3); say(r, sj ? '¡SÚPER RAMPA!' : '¡VOLÁ!', sj ? 'pink' : 'ice'); if (sj) score(r, 800); } }
     else if (o.t === 'pad') { if (r.y > .4 || r.padT > 0) continue; r.padT = .8; r.turbo = Math.max(r.turbo, 1.15); r.v += 7; adren(r, 5); score(r, 150, '¡TURBO!', 'fire'); sfx('turbo', r, .7, 1.25); shake(r, .25); }
     else if (r.y > .6) { if ((o.t === 'barrier' || o.t === 'gomas') && !r.near.has(o)) { r.near.set(o, R.t); score(r, 400, '¡SALTADO!', 'green'); combo(r); adren(r, 7); } continue; }
     else if (o.t === 'cono' || o.t === 'tacho' || o.t === 'verdura') { if (ad > .85) continue; o.off = R.t + 12; part({ z: r.z + 1, x: o.x, y: .6, vx: rnd(-7, 7), vy: rnd(6, 11), vz: r.v * 1.1, g: 20, life: 1.2, sp: 'items.' + o.t, size: .9, vr: rnd(-14, 14) }); r.v *= .97; score(r, 50); adren(r, 2); sfx(o.t === 'verdura' ? 'splat' : 'trolley', r, .5, 1.5); shake(r, .15); }

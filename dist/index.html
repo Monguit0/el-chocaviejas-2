@@ -302,13 +302,15 @@ function bubble(r, s) {
 }
 
 function doJump(r) {
+  resetStunts(r);
   const sup = r.pitch > .3; r.jb = 0; r.vy = (sup ? SUPER : JUMP) * (r.C.jmp || 1); r.y = .05; r.airT = 0; r.tn = 0; r.chain = 0; r.jsup = sup; r.jmp = 1; r.slam = 0; r.atk = 0; r.stat.brincos = (r.stat.brincos || 0) + 1;
   if (sup) { say(r, '¡SÚPER SALTO!', 'ice'); combo(r); score(r, 400); shake(r, .3); hitFx(r.z, r.x, .3, 1, 3, r.v); }
-  r.pitch = 0; r.pv = 0; sfx('jump', r, sup ? 1 : .8, sup ? .8 : rnd(1, 1.15)); dust(r, sup ? 5 : 2);
+  r.pitch = 0; r.pv = 0; r.jumpAudio = sfx('jump', r, sup ? 1 : .8, sup ? .8 : rnd(1, 1.15)); dust(r, sup ? 5 : 2);
 }
 // próximo auto alineado: el rebote se calcula solo para caer justo encima
 function nextCar(r, not) { let b = null, bd = 1e9; for (const c of G.carsNear(r.z, 135, 0)) { const d = c.z - r.z; if (c === not || c.dead > G.t || c.big || d < 26 || d > 125 || Math.abs(c.x - r.x) > 2.6) continue; if (d < bd) { bd = d; b = c; } } return b; }
 function bounce(r, c) {
+  if (r.stunts) r.stunts.tap = null;
   r.chain = (r.chain || 0) + 1; const n = r.chain, nx = nextCar(r, c), T = nx ? (nx.z - r.z) / (r.v + CARV) : 0; r.y = CARD[c.s] * 1.15; r.vy = nx ? clamp(GRAV / 2 * T, 7.2, 14) : 9.6; r.jmp = 0; r.airT = 0; r.near.set(c, G.t); r.stat.reb = Math.max(r.stat.reb || 0, n); r.stat.saltos++; r.nx = nx;
   const sl = r.slam; r.slam = 0; c.hitT = .5; c.sq = .4;
   if (sl) { blowCar(r, c); score(r, 1800, '¡APLASTADO!', 'fire'); say(r, '¡APLASTADO!', 'fire'); vo('aplastado', r); }
@@ -318,12 +320,14 @@ function bounce(r, c) {
 function blowCar(r, c) { part({ z: c.z + 1, x: c.x, y: .6, vx: rnd(-9, 9), vy: rnd(9, 14), vz: r.v * .9, g: 19, life: 1.7, sp: (c.big ? 'trucks.' : 'cars.') + c.s, size: CARD[c.s], vr: rnd(-7, 7) }); boom(c.z, c.x, .3, 4.6); debris(c.z, c.x, r.v * .7, ['tacho', 'gomas', 'cono'], 5); sfx('explosion', r); shake(r, .6); c.dead = G.t + 6; c.hitT = 1.2; }
 function startTrick(r, set) {
   const bot = r.human < 0 || G.auto || G.demo, d = bot ? rint(0, 2) : r.in.up ? 2 : Math.abs(r.in.x) > .3 ? 1 : 0; if (bot) set = rnd() < .4 ? 1 : 0; const L = TGR[set][d], tg = r.tg || (r.tg = {}), key = set * 3 + d; tg[key] = tg[key] === undefined ? 0 : (tg[key] + 1) % L.length;
-  r.trick = 1; r.trK = L[tg[key]]; r.trD = r.in.x < 0 ? -1 : 1; r.shotS = 0; sfx('nearmiss', r, .8, .8);
+  r.trick = 1; r.trK = L[tg[key]]; r.trD = r.in.x < 0 ? -1 : 1; beginStunt(r);
 }
 function endTrick(r) {
   const k = r.trK, t = TRK[k], u = r.tu || (r.tu = {}), n = u[k] = (u[k] || 0) + 1, js = r.js || (r.js = []), fresh = n === 1, ras = r.vy < 0 && r.y < 1.15; r.trick = 0; r.tn = (r.tn || 0) + 1; r.stat.trucos++; if (fresh) r.stat.dist = (r.stat.dist || 0) + 1; if (!js.includes(k)) js.push(k);
-  const val = t[2] * r.tn * [1, 1, .8, .6, .45][Math.min(4, n)] * (ras ? 1.6 : 1) * (js.length > 1 ? 1 + js.length * .15 : 1); score(r, val, '¡' + t[0] + '!' + (r.tn > 1 ? ' x' + r.tn : ''), fresh ? 'pink' : 'green'); combo(r, 2); adren(r, fresh ? 14 : 10); if (r.human >= 0) SND.play('powerup', .4, 1 + r.tn * .15);
-  if (ras) { say(r, '¡AL RAS!', 'fire'); vo('alras', r); r.turbo = Math.max(r.turbo, .8); } else if (r.tn === 3) { say(r, '¡TRES TRUCOS EN EL AIRE!', 'pink', 1); vo('locura', r, 1); sfx('crowd', r, .6); } else if (r.tn === 2) { say(r, '¡DOBLETE!', 'green'); if (rnd() < .6) vo('truco', r); }
+  const val = t[2] * r.tn * [1, 1, .8, .6, .45][Math.min(4, n)] * (ras ? 1.6 : 1) * (js.length > 1 ? 1 + js.length * .15 : 1);
+  completeStunt(r, score(r, val), ras);
+  combo(r, 2); adren(r, fresh ? 14 : 10);
+  if (ras) { vo('alras', r); r.turbo = Math.max(r.turbo, .8); } else if (r.tn === 3) { vo('locura', r, 1); sfx('crowd', r, .6); } else if (r.tn === 2) { if (rnd() < .6) vo('truco', r); }
   if (r.stat.dist === 13 && fresh) { say(r, '¡LOS 13 TRUCOS!', 'gold', 1); vo('leyenda', r, 2); score(r, 20000); }
 }
 function shockwave(r) {
@@ -335,20 +339,27 @@ function shockwave(r) {
 }
 // salto, vuelo y aterrizaje. Devuelve true si se estroló
 function stepAir(r, I) {
-  if (I.pj) r.jb = .15; const air = r.y > .02;
+  // Un súper salto puede quedar a 0,017 m antes del último paso de caída.
+  const air = r.y > 0;
+  if (I.pj && !tryLanding(r)) r.jb = .15;
   if (r.jb > 0 && !air && r.vy <= 0 && r.stun <= 0 && !(r.landT > 0) && !r.done) doJump(r);
-  if (!(r.y > .02 || r.vy > 0)) return;
+  if (!(r.y > 0 || r.vy > 0)) return;
   if (r.jmp && !r.jsup && !I.j && r.vy > 4.6) r.vy = 4.6; // salto corto si soltás
   if (I.pd && r.y > .5 && !r.slam && !r.trick) { r.slam = 1; r.vy = -34; sfx('nearmiss', r, 1, .5); }
   r.y += r.vy * DT; r.vy -= GRAV * DT; r.airT = (r.airT || 0) + DT;
   if (r.vy < 0 && !r.slam) for (const c of G.carsNear(r.z, 60, 0)) if (!c.big && Math.abs(c.x - r.x) < 1.9 && c.z > r.z) { r.x += clamp(c.x - r.x, -1, 1) * 2.6 * DT; break; }
-  if (r.trick > 0) { const t = TRK[r.trK]; r.trick -= DT / t[1]; if (r.trK === 'selfie' && r.trick < .5 && !r.shotS) { r.shotS = 1; hitFx(r.z, r.x + .5, r.y + 1.4, 3, 1.6, r.v); if (r.human >= 0) SND.play('tick', 1); } if (r.trick <= 0) endTrick(r); }
+  if (r.trick > 0) { const t = TRK[r.trK]; r.trick -= DT / t[1]; if (r.trick <= 0) endTrick(r); }
   if (r.y > 0) return;
   r.y = 0; const v0 = r.vy; r.vy = 0;
-  if (r.slam) { shockwave(r); r.js = null; r.tn = 0; r.landT = .22; r.trick = 0; r.chain = 0; return; }
-  if (r.trick > .3) { say(r, '¡MAL ATERRIZAJE!', 'red'); r.trick = 0; crash(r, 'trick'); return true; }
+  if (r.slam) { resetStunts(r); shockwave(r); r.js = null; r.tn = 0; r.landT = .22; r.trick = 0; r.chain = 0; return; }
+  if (r.trick > .3) { resetStunts(r); say(r, '¡MAL ATERRIZAJE!', 'red'); r.trick = 0; crash(r, 'trick'); return true; }
+  const finished = !r.trick;
   r.trick = 0; r.landT = .06; dust(r, 4); shake(r, clamp(-v0 * .03, .1, .45)); sfx('punch', r, .45, .8); if (r.airT > 1.05) { score(r, 300, '¡VUELO ' + (r.airT * r.v | 0) + 'M!', 'ice'); adren(r, 6); }
-  if (r.tn > 0) { r.turbo = Math.max(r.turbo, .55 + r.tn * .15); }
+  if (r.tn > 0) {
+    r.turbo = Math.max(r.turbo, .55 + r.tn * .15);
+    landStunt(r, finished);
+  } else r.stunts = null;
+  r.jumpAudio = null;
   if (I.up && r.human >= 0) { r.pitch = .46; r.pv = .1; pop(r, '¡ENGANCHASTE WILLY!', 'green'); combo(r); } r.airT = 0; r.tn = 0; r.chain = 0; r.js = null;
 }
 // willy: péndulo inestable. Arriba levanta, abajo baja, y hay una zona dulce
@@ -368,6 +379,73 @@ function stepWheelie(r, I) {
   } else {
     if (r.ch === 'yesi' && r.wT >= .55 && !air && !r.done) SND.rider(r, 'willy');
     if (r.wT > 1.5) { pop(r, 'WILLY DE ' + r.wT.toFixed(1) + ' S', 'gold'); sfx('punch', r, .3, .9); } r.wT = 0; r.wP = 0; }
+}
+
+// La ventana dura diez pasos de física. La barra anticipa la caída con el
+// mismo integrador que stepAir, incluso en rampas y rebotes de distinta altura.
+const LAND_STEPS = 10;
+function landingSteps(r) {
+  const v = r.vy + GRAV * DT / 2;
+  return Math.ceil((v + Math.sqrt(v * v + 2 * GRAV * Math.max(0,r.y))) / (GRAV * DT));
+}
+
+function resetStunts(r) {
+  r.stunts = null;
+  r.jumpAudio = null;
+  r.js = null;
+  r.tn = 0;
+}
+
+function beginStunt(r) {
+  if (r.human < 0 || G.demo) {
+    sfx('nearmiss', r, .8, .8);
+    return;
+  }
+  const v = view(r);
+  if (v && v.co && ['¡SÚPER SALTO!', '¡SÚPER RAMPA!', '¡VOLÁ!'].includes(v.co.s)) v.co = null;
+  if (r.jumpAudio) {
+    // El despegue conserva el ataque original. Sólo se atenúa su cola al iniciar el truco.
+    r.jumpAudio.setTargetAtTime(.24, SND.ac.currentTime, .032);
+    r.jumpAudio = null;
+  }
+  const st = r.stunts || (r.stunts = {points:0, count:0, tap:null, ras:false});
+  st.start = G.t;
+  trickTakeSound(r);
+}
+
+function completeStunt(r, points, ras) {
+  const st = r.stunts;
+  if (!st) return;
+  st.count = r.tn;
+  st.key = r.trK;
+  st.points += points;
+  st.ras ||= ras;
+  st.catchT = G.t;
+  trickCatchSound(r);
+}
+
+function tryLanding(r) {
+  const st = r.stunts;
+  if (!st || st.ground || r.slam || r.done || r.y <= 0 || r.vy >= 0) return false;
+  // Una oportunidad por descenso. No convertir el toque de precisión en otro salto.
+  if (st.tap == null) st.tap = landingSteps(r);
+  r.jb = 0;
+  return true;
+}
+
+function landStunt(r, finished) {
+  const st = r.stunts;
+  if (!st || r.done) return;
+  st.ground = G.t;
+  st.perfect = finished && st.tap > 0 && st.tap <= LAND_STEPS;
+  if (st.perfect) {
+    r.stat.perfects = (r.stat.perfects || 0) + 1;
+    st.points += score(r, 500 * Math.min(3, st.count));
+    r.turbo = Math.max(r.turbo, 1.15 + .15 * Math.min(3, st.count));
+    adren(r, 6);
+    shake(r, .18);
+  }
+  trickLandSound(r, st.perfect);
 }
 
 /* ============================================================
@@ -444,6 +522,7 @@ function crash(r, why, from) {
   if (r.st === 'crash' || r.inv > 0 || r.done) return;
   if (r.ext > 0) return;
   if (r.casco) { r.casco = 0; r.inv = 1.2; r.v *= .6; r.flash = .25; hitFx(r.z, r.x, 1.4, 1, 3, r.v); debris(r.z, r.x, r.v, ['casco'], 1); say(r, '¡TE SALVÓ EL CASCO!', 'ice'); sfx('punch', r); shake(r, .6); hitstop(r, .08); return; }
+  resetStunts(r);
   r.st = 'crash'; r.t = 0; r.dur = 1.9; r.cv = r.v; r.cy = .5; r.cvy = 6 + r.v * .07; r.crot = 0; r.stat.choques++; r.pitch = 0; r.turbo = 0; r.atk = 0; r.trick = 0; r.y = 0; r.vy = 0; r.drift = 0;
   boom(r.z + .3, r.x, .1, 4.2); hitFx(r.z, r.x, 1.4, 3, 4.5, r.v * .3); debris(r.z, r.x, r.v * .5, r.ch === 'james' ? ['sandia', 'anana', 'banana', 'verdura'] : r.ch === 'rappi' ? ['pizza', 'pizza', 'tacho'] : ['tacho', 'cono', 'moneda'], 7); spark(r, 14);
   sfx('crash', r); sfx('explosion', r, .7); shake(r, 1); hitstop(r, .13);
@@ -629,6 +708,7 @@ function stepRacer(r) {
   if (Math.abs(r.x) > WALK - .5) { const s = sgn(r.x); r.x = s * (WALK - .5); if (r.vx * s > 5 && !r.bump) { r.bump = .3; r.v *= .92; spark(r, 8, s); sfx('punch', r, .5, 1.3); shake(r, .3); } r.vx = -s * 3.5; }
   if (off && !air && rnd() < .25) dust(r); r.lean += (clamp(r.vx / 11 + (r.drift ? r.drift * .5 : 0), -1, 1) - r.lean) * Math.min(1, 11 * DT);
   if (stepWheelie(r, I)) return;
+  if (r.stunts?.ground && G.t - r.stunts.ground > 1.12) r.stunts = null;
   if (stepAir(r, I)) return;
   if (R.state === 'run') {
     if (I.pa) { if (r.y > .3) { if (!r.trick && !r.slam) startTrick(r, 0); } else startAtk(r); } if (I.pb && !r.done) startTurbo(r); if (I.pc && !r.done) { if (r.y > .3 && r.human >= 0 && !R.auto && !R.demo) { if (!r.trick && !r.slam) startTrick(r, 1); } else useItem(r); }
@@ -675,7 +755,7 @@ function stepRacer(r) {
     else if (o.t === 'empanada') { o.off = R.t + 9; r.hp = C.hp; score(r, 1000, '¡EMPANADA!', 'gold'); combo(r); sfx('powerup', r, .6, 1.2); }
     else if (o.t === 'casco') { o.off = R.t + 9; r.casco = 1; score(r, 200, 'CASCO PUESTO', 'ice'); sfx('powerup', r, .7, .9); }
     else if (o.t === 'nitro') { o.off = R.t + 9; adren(r, 40); score(r, 200, '¡NITRO!', 'fire'); sfx('powerup', r, .7, 1.1); }
-    else if (o.t === 'ramp') { if (r.y < .1 && ad < 1.35 && r.vy <= 0) { const sj = r.jb > 0 || r.pitch > .3; r.vy = 6.8 + r.v * .072 + (sj ? 2.8 : 0); r.jb = 0; r.y = .05; r.airT = 0; r.pitch = 0; r.jmp = 0; r.chain = 0; r.tn = 0; sfx('turbo', r, .5, 1.5); shake(r, .3); say(r, sj ? '¡SÚPER RAMPA!' : '¡VOLÁ!', sj ? 'pink' : 'ice'); if (sj) score(r, 800); } }
+    else if (o.t === 'ramp') { if (r.y < .1 && ad < 1.35 && r.vy <= 0) { resetStunts(r); const sj = r.jb > 0 || r.pitch > .3; r.vy = 6.8 + r.v * .072 + (sj ? 2.8 : 0); r.jb = 0; r.y = .05; r.airT = 0; r.pitch = 0; r.jmp = 0; r.chain = 0; r.tn = 0; sfx('turbo', r, .5, 1.5); shake(r, .3); say(r, sj ? '¡SÚPER RAMPA!' : '¡VOLÁ!', sj ? 'pink' : 'ice'); if (sj) score(r, 800); } }
     else if (o.t === 'pad') { if (r.y > .4 || r.padT > 0) continue; r.padT = .8; r.turbo = Math.max(r.turbo, 1.15); r.v += 7; adren(r, 5); score(r, 150, '¡TURBO!', 'fire'); sfx('turbo', r, .7, 1.25); shake(r, .25); }
     else if (r.y > .6) { if ((o.t === 'barrier' || o.t === 'gomas') && !r.near.has(o)) { r.near.set(o, R.t); score(r, 400, '¡SALTADO!', 'green'); combo(r); adren(r, 7); } continue; }
     else if (o.t === 'cono' || o.t === 'tacho' || o.t === 'verdura') { if (ad > .85) continue; o.off = R.t + 12; part({ z: r.z + 1, x: o.x, y: .6, vx: rnd(-7, 7), vy: rnd(6, 11), vz: r.v * 1.1, g: 20, life: 1.2, sp: 'items.' + o.t, size: .9, vr: rnd(-14, 14) }); r.v *= .97; score(r, 50); adren(r, 2); sfx(o.t === 'verdura' ? 'splat' : 'trolley', r, .5, 1.5); shake(r, .15); }
@@ -861,6 +941,7 @@ const SND = {
     if (!b) { this.syn(k, v, rate); return; } const now = performance.now(); this.lastS = this.lastS || {}; if (now - (this.lastS[k] || 0) < 45) return; this.lastS[k] = now;
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g);
     if (ac.createStereoPanner && human >= 0 && G && G.humans.length > 1) { const p = ac.createStereoPanner(); p.pan.value = human & 1 ? .45 : -.45; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start(t);
+    if (k === 'jump' && human >= 0) return g.gain;
   },
   tone(f, d, v = .2, type = 'square', f2, at = 0) { const ac = this.ac; if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(this.sg); o.start(t); o.stop(t + d + .02); },
   syn(k, v, rate) {
@@ -1044,6 +1125,145 @@ const RIDER_LINES = {
   rappi: { crash: [3], special: [4], win: [2], lose: [3] }
 };
 
+// Trucos. El barrido sigue el giro del piloto y termina dentro de la pose.
+// Todos los acentos pasan por el volumen de efectos, sin tocar el canal de voz.
+function trickChannel(r, sweep = 0, gain = 1) {
+  const ac = SND.ac;
+  if (!ac || !G || r.human < 0 || !OPT.sfx || (G.demo && !G.demoSound)) return;
+  const t = ac.currentTime, n = G.humans.length, light = QL.v > 0 || n > 2;
+  const fx = ac.createGain();
+  const intro = G.humans.some(p => p.ext > (p.ch === 'rappi' ? 5 : 3.75));
+  fx.gain.value = gain * (intro ? .27 : SND.vEnd > t ? .41 : .7) / Math.max(1, n * .85);
+  if (ac.createStereoPanner && (n > 1 || sweep)) {
+    const p = ac.createStereoPanner(), side = n > 1 ? (r.human & 1 ? .42 : -.42) : 0;
+    const s = sweep * (n > 1 ? .34 : 1);
+    p.pan.setValueAtTime(side - s, t);
+    if (s) {
+      p.pan.linearRampToValueAtTime(side + s, t + .17);
+      p.pan.linearRampToValueAtTime(side, t + .36);
+    }
+    fx.connect(p); p.connect(SND.sg);
+  } else fx.connect(SND.sg);
+
+  // Tipo de fuente, retraso, duración, amplitud, trayectoria de frecuencia.
+  // Las muestras usan velocidad de reproducción en lugar de frecuencia.
+  function play(type, delay, len, level, curve, attack = .003, offset = 0) {
+    const at = t + delay, wind = type === 'air', sample = type.startsWith('s_');
+    if (sample && !SND.buf[type]) return;
+    const src = wind || sample ? ac.createBufferSource() : ac.createOscillator();
+    const env = ac.createGain();
+    let target;
+    if (wind) {
+      const band = ac.createBiquadFilter();
+      src.buffer = SND.noise;
+      band.type = 'bandpass'; band.Q.value = 1.2;
+      src.connect(band); band.connect(env); target = band.frequency;
+    } else {
+      if (sample) { src.buffer = SND.buf[type]; target = src.playbackRate; }
+      else { src.type = type; target = src.frequency; }
+      src.connect(env);
+    }
+    target.setValueAtTime(curve[0], at);
+    for (let i = 1; i < curve.length; i++)
+      target.exponentialRampToValueAtTime(curve[i], at + len * i / (curve.length - 1));
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(level, at + attack);
+    env.gain.linearRampToValueAtTime(level * .62, at + len * .59);
+    env.gain.exponentialRampToValueAtTime(.0001, at + len);
+    env.connect(fx);
+    if (sample || wind) src.start(at, offset);
+    else src.start(at);
+    src.stop(at + len);
+  }
+  return {play, light};
+}
+
+function trickTakeSound(r) {
+  const k = r.trK, turn = k === 'spin' || k === 'whip';
+  const fx = trickChannel(r, (r.trD || 1) * (k === 'front' ? -.65 : turn ? .78 : .42), 1.5);
+  if (!fx) return;
+  const {play, light} = fx;
+  const fast = turn || k === 'front' || k === 'flip';
+  play('air', 0, fast ? .29 : .18, fast ? .92 : .67, [370, 3100, 840, 230], .055);
+  switch (k) {
+    case 'flip': case 'front': case 'spin':
+      play('triangle', .03, .24, .245, k === 'front' ? [570, 320, 64] : [96, 450, 94]);
+      if (!light) play('air', k === 'spin' ? .19 : .245, .19, .72,
+        k === 'flip' ? [3800, 800, 275] : [440, 3800, 900], .05, .4);
+      break;
+    case 'whip':
+      play('air', .163, .11, 1.1, [5500, 2600, 400]);
+      play('s_slap', .16, .12, .53, [1.22]);
+      break;
+    case 'super':
+      play('s_turbo', .036, .35, .48, [1.7, 1.26, .56], .058, .08);
+      break;
+    case 'nohands':
+      play('s_whistle', .04, .25, .46, [1.16, 1.64, 1.42], .017, .3);
+      break;
+    case 'mate':
+      // Última cebada. Sorbido y burbujas en la bombilla.
+      play('air', .098, .26, .55, [1950, 4700, 1640, 3800], .081, .3);
+      for (let i = 0; i < (light ? 3 : 5); i++) {
+        const f = [332, 490, 240, 610, 398][i];
+        play('sine', .117 + i*.055, .067, .32, [f, f*3.3, f*3.7]);
+      }
+      break;
+    case 'cannon':
+      play('sine', .039, .29, .36, [650, 110, 56]);
+      play('s_splat', .19, .21, .56, [1.6, .91], .007, .057);
+      break;
+    case 'selfie': {
+      const click = TRK[k][1] * .5;
+      play('air', click, .051, 1.12, [6900, 2700, 490]);
+      play('air', click + .054, .045, 1.07, [4300, 1400, 310], .002, .44);
+      if (!light) play('s_slap', click, .083, .56, [1.45]);
+      play('sine', click + .041, .128, .147, [1420, 3380, 5190]);
+      break;
+    }
+    case 'split':
+      play('triangle', .084, .24, .23, [206, 687, 302, 226, 240]);
+      break;
+    case 'hand':
+      play('s_slap', .084, .12, .53, [1.38]);
+      play('s_slap', .146, .12, .52, [1.06]);
+      if (!light) play('triangle', .158, .19, .23, [340, 116, 86]);
+      break;
+    case 'surf':
+      play('air', .075, .39, 1.02, [360, 1800, 6500, 1060], .14, .28);
+      if (!light) play('s_splat', .128, .24, .37, [.86, 1.62], .048);
+      break;
+    case 'nap':
+      // Ronquido de dibujo animado y silbidito al exhalar.
+      play('sawtooth', .063, .267, .225, [88, 109, 91, 112, 102, 88], .067);
+      play('sine', .325, .268, .21, [900, 1320, 1540, 1100], .059);
+      break;
+  }
+}
+
+// Un clic de cierre corto deja sonar el contador de combo.
+function trickCatchSound(r) {
+  const fx = trickChannel(r);
+  if (!fx) return;
+  const f = 720 + 125 * Math.min(r.tn || 1, 5);
+  fx.play('triangle', 0, .123, .22, [f, f * 2.3, f * 2.18]);
+  if (!fx.light) fx.play('air', .008, .071, .55, [5800, 970, 210]);
+}
+
+function trickLandSound(r, perfect) {
+  const fx = trickChannel(r);
+  if (!fx) return;
+  // Resorte de la suspensión, segundo contacto de rueda y derrape corto.
+  const {play, light} = fx;
+  play('sine', 0, .224, perfect ? .46 : .32, [225, 77, 49, 40]);
+  play('s_stomp', .047, .148, .33, [1.48, .91], .004, .124);
+  if (!light) play('s_screech', .055, .23, .189, [1.48, 1.18, .64], .027, .265);
+  if (!perfect) return;
+  // En un triple ya está sonando la ovación larga.
+  if (r.tn !== 3) play('s_crowd', .079, .815, .48, [1.09], .194, 1.13);
+  play('s_bell', .144, .386, 1.15, [1.32 + .08 * Math.min(4, r.tn || 1)]);
+}
+
 /* ============================================================
    CONTROLES: 2 jugadores en teclado + hasta 4 gamepads + táctil
    ============================================================ */
@@ -1182,7 +1402,17 @@ class View {
     if (r.turbo > 0 || r.ext > 0) { const fl = AUX.exhaust[r.ch][(tm * 24 | 0) % 3], k = (r.ext > 0 ? .95 : .7) * p.s / 45, cut = fl.w * .24; for (const s of r.ch === 'norma' ? [-1, 1] : [1]) { q.save(); q.translate(px + s * .26 * p.s, py - .42 * p.s); q.rotate(Math.PI / 2 - s * .22 + r.lean * .3); q.globalCompositeOperation = 'lighter'; q.drawImage(fl.img, fl.x + cut, fl.y, fl.w - cut, fl.h, 0, -fl.h * k / 2, (fl.w - cut) * k, fl.h * k); q.restore(); } this.glow(q, SUPER_STYLE[r.ch].glow, px, py - .3 * p.s, 1.5 * p.s, .55); }
     if (this.T.night && r.v > 5) { this.glow(q, 'gr', px + r.lean * .2 * p.s, py - .75 * p.s, .55 * p.s, .7); }
     if (r.ext > 0) powerBike(this, q, r, p);
-    const P = { ...p, x: px, y: py }; this.bill(q, sp, P, hm, O); if (r.flash > 0) this.bill(q, sil(sp, '#fff'), P, hm, { ...O, a: .8, nr: 1 }); else if (r.multa > 0 && (!OPT.flash || (tm * 10 | 0) & 1)) this.bill(q, sil(sp, '#4a90ff'), P, hm, { ...O, a: .4, nr: 1 });
+    const P = { ...p, x: px, y: py };
+    if (me && r.trick > 0 && r.stunts) {
+      paintStunt(this,q,r,P,sp,hm,O);
+    } else {
+      const squash = me && r.stunts?.ground ? stuntSuspension(this,q,P,r.stunts) : 0;
+      if (squash) {
+        q.save(); q.translate(px,py); q.scale(1 + squash*.55, 1 - squash); q.translate(-px,-py);
+      }
+      this.bill(q, sp, P, hm, O); if (r.flash > 0) this.bill(q, sil(sp, '#fff'), P, hm, { ...O, a: .8, nr: 1 }); else if (r.multa > 0 && (!OPT.flash || (tm * 10 | 0) & 1)) this.bill(q, sil(sp, '#4a90ff'), P, hm, { ...O, a: .4, nr: 1 });
+      if (squash) q.restore();
+    }
     if (r.casco) { const c = SPR['items.casco']; drawC(q, c, px + Math.cos(tm * 4) * .9 * p.s, py - (1.5 + Math.sin(tm * 4) * .2) * p.s, .42 * p.s / c.h); }
     if (!me && r.multa > 0 && r.multaBy === this.r.id && this.r.ext > 0) citationTarget(q, p, r);
     if (r.wave > 0 && r.ext > 0 && r.ch === 'pana') bassWave(q, r, p);
@@ -1642,6 +1872,341 @@ function paradeMark(q, l, p, hm) {
   q.fillStyle = '#ffe8fa'; q.fillRect(x - k, y + 5*k, 2*k, k);
 }
 
+// Las poses comparten el mismo punto de apoyo que el sprite de salto. Los
+// movimientos de rotación se calculan por tiempo, no por fotogramas dibujados.
+function stuntMotion(key, u, dir) {
+  const arc = Math.sin(Math.PI*u), swing = Math.sin(u*TAU);
+  let turn = 0, yaw = 1, x = 0, rise = 0;
+  switch (key) {
+    case 'front': case 'flip': case 'cannon': {
+      const sign = dir*(key === 'front' ? -1 : 1);
+      const f = u*u*(3-2*u);
+      turn = sign * TAU * (f - .048*swing);
+      x = -sign*swing*.17;
+      rise = arc*(key === 'cannon' ? .36 : .22);
+      break;
+    }
+    case 'spin': {
+      const phase = u*TAU*2;
+      yaw = Math.cos(phase);
+      turn = dir*(swing*.34 + Math.sin(phase)*.08);
+      x = dir*.26*Math.sin(phase);
+      break;
+    }
+    case 'whip':
+      turn = dir*(.92*swing - .2*Math.sin(2*u*TAU));
+      x = dir*.43*swing;
+      yaw = dir*swing < 0 ? -1 : 1;
+      rise = .2 * arc;
+      break;
+    case 'surf': turn = swing*.31; x = -.28*swing; break;
+    case 'hand': turn = Math.sin(u*TAU*2)*arc*.14; rise = .2*arc; break;
+    case 'split': turn = .055*swing; rise = .3*arc; break;
+    case 'nap': turn = -.18*arc; rise = .12*arc; break;
+    case 'super': turn = -.39*arc*dir; x = dir*.3*arc; break;
+    case 'mate': turn = -.06*arc; break;
+    default: turn = .14*arc*dir;
+  }
+  return {turn, yaw, x, rise};
+}
+
+// Trazo cónico en dos tintas, desde la cola hasta el borde de ataque.
+function airStroke(q, start, end, radius, height, width, color, thin) {
+  const n = thin ? 8 : 17;
+  q.beginPath();
+  for (let i=0; i<=n; i++) {
+    const a = lerp(start,end,i/n);
+    q.lineTo(Math.round(Math.cos(a)*radius), Math.round(Math.sin(a)*height));
+  }
+  for (let i=n; i>=0; i--) {
+    const a = lerp(start,end,i/n), k = 1 - width*i/n;
+    q.lineTo(Math.round(Math.cos(a)*radius*k), Math.round(Math.sin(a)*height*k));
+  }
+  q.closePath(); q.fillStyle = color; q.fill();
+}
+
+function airGlint(q,x,y,r,color) {
+  const d = Math.ceil(r*.22);
+  q.fillStyle=color;
+  q.fillRect(x-r,y-d,r*2,d*2); q.fillRect(x-d,y-r,d*2,r*2);
+  q.fillStyle='#ffffef'; q.fillRect(x-d,y-d,d*2,d*2);
+}
+
+function paintStunt(v,q,r,p,sp,hm,opts) {
+  const k=p.s, u=clamp(1-r.trick,0,1), arc=Math.sin(u*Math.PI);
+  const key=r.trK, dir=r.trD, a=SUPER_STYLE[r.ch], pose=stuntMotion(key,u,dir);
+  const simple = QL.v || v.h < 200 || v.w < 400;
+  const turn = key==='flip' || key==='front' || key==='cannon';
+  const sweep = turn || key==='whip' || key==='spin';
+  const active=clamp(Math.min(u*9, (1-u)*8),0,1);
+  const size = 1 + active*(simple ? .065 : .16) + .06*arc;
+  const x=p.x + k*pose.x, y=p.y - opts.piv - k*pose.rise;
+  const sprite = (sprite, m, dx, dy, zoom, opacity) => {
+    q.save(); q.translate(dx,dy); q.rotate(m.turn);
+    const sx = key === 'spin' ? .31 + .69*Math.abs(m.yaw) : 1;
+    q.scale(zoom * sx * (m.yaw < 0 ? -1 : 1), zoom);
+    q.globalAlpha=opacity;
+    const scale = hm*k/opts.ref;
+    q.drawImage(sprite.img,sprite.x,sprite.y,sprite.w,sprite.h,
+      -sprite.ax*scale,opts.piv - sprite.h*scale,sprite.w*scale,sprite.h*scale);
+    q.restore();
+  };
+  q.save();
+  if (sweep && !simple && OPT.flash && r.ext <= 0) {
+    for (let i=3; i>0; i--) {
+      const m=stuntMotion(key, Math.max(0,u-i*.061), dir);
+      sprite(sil(sp, a.colors[i%2]),m,p.x+k*m.x,p.y-opts.piv+k*(i*.13-m.rise),
+        size-i*.047,active*(.60-.12*i));
+    }
+  }
+  q.save(); q.translate(x,y);
+  const ring = k*(1.12 + .35*arc), sign = key==='front' ? -dir : dir;
+  const phase = turn ? pose.turn : u*TAU*sign;
+  if (sweep) {
+    const radius = key==='spin' ? ring*1.38 : ring;
+    const height = key==='spin' ? ring*.37 : key==='whip' ? ring*.7 : ring;
+    q.rotate(key==='spin' ? pose.turn : key==='whip' ? -.3*dir : 0);
+    q.globalAlpha = active;
+    for (let i=0; i<2; i++) {
+      const end=phase+i*Math.PI, start=end-sign*(1.6+arc*.94);
+      airStroke(q,start,end,radius+3,height+3,.17,'#170c36',simple);
+      airStroke(q,start,end,radius+1,height+1,.126,a.colors[i],simple);
+      airStroke(q,start+sign*.48,end,radius,height,.045,'#fffdeb',simple);
+      if (!simple) airStroke(q,start-sign*.24,end-sign*.44,radius*1.09,height*1.09,.031,a.colors[1-i],false);
+      airGlint(q,Math.round(Math.cos(end)*radius),Math.round(Math.sin(end)*height),Math.ceil(k*.13),a.colors[1-i]);
+    }
+  } else if (key==='split' || key==='hand' || key==='super' || key==='nohands') {
+    // Marcas de extensión de las manos, los pies o la capa.
+    for (const side of [-1,1]) {
+      q.save(); q.scale(side,1);
+      if (key==='hand') q.rotate(-.98);
+      else if (key==='super') q.rotate(.66);
+      else q.rotate(-.46);
+      for (let i=0; i<3; i++) {
+        q.rotate(.22);
+        const len=k*(i===1?.82:.49)*active, head=k*(.89+.33*arc);
+        q.fillStyle=i===1?'#fffbe4':a.colors[0];
+        q.beginPath();q.moveTo(head,-.05*k);q.lineTo(head+len,0);q.lineTo(head,.05*k);q.fill();
+      }
+      q.restore();
+    }
+  }
+  q.restore();
+  if (!simple && active > 0 && r.ext <= 0) {
+    const border = sil(sp,'#fff');
+    for (const d of [-2,2]) {
+      sprite(border,pose,x+d,y,size,active*.95);
+      sprite(border,pose,x,y+d,size,active*.95);
+    }
+  }
+  sprite(sp,pose,x,y,size,opts.a);
+  if (r.flash > 0 && OPT.flash) sprite(sil(sp,'#fff'),pose,x,y,size,.68);
+  drawTrickAccent(v,q,r,x,y,k*size,u,pose.turn);
+  q.restore();
+}
+
+// El anillo inicial y las chispas nacen de la rueda.
+function stuntSuspension(v,q,p,st) {
+  const age = G.t-st.ground;
+  if (st.perfect) launchStreaks(v,q,p,age,SUPER_STYLE[v.r.ch]);
+  if (age < 0 || age >= .53) return 0;
+  const perfect=st.perfect, k=p.s, f=age/.53, a=SUPER_STYLE[v.r.ch];
+  q.save(); q.translate(p.x,p.y-2); q.globalAlpha = 1-f;
+  const radius=k*(.4+(perfect?4.6:2.4)*ease.out(f));
+  for (const side of [-1,1]) {
+    q.save(); q.scale(side,1);
+    airStroke(q,-Math.PI*.52,Math.PI*.5,radius,.145*radius,.16,perfect?'#ffd32f':a.bar[1],QL.v);
+    airStroke(q,-1.1,1.5,radius*.92,.13*radius,.07,'#fffcec',QL.v);
+    const n=QL.v||v.h<200?4:perfect?11:6;
+    for(let i=0; i<n; i++) {
+      const vx=.69+((i*19)%7)*.26, vy=.13+((i*17)%11)*.13;
+      const x=k*(.4+vx*f*2.6), y=k*(1.45*f*f-vy*f*2.15);
+      const d=k*(1-f)*.54;
+      q.fillStyle=i%2?a.bar[1]:perfect?'#fff528':'#fff';
+      q.beginPath();q.moveTo(x,y);q.lineTo(x-d,y+(vy-f*1.9)*d);
+      q.lineTo(x-d*.24,y+k*.082);q.fill();
+      if (perfect && i%3===0) airGlint(q,Math.round(x),Math.round(y),Math.ceil(d*.24),'#ffb31b');
+    }
+    q.restore();
+  }
+  q.restore();
+  return OPT.shake ? Math.sin(Math.min(1,(age+DT)/.23)*TAU)*Math.max(0,1-age/.23)*(perfect?.23:.13) : 0;
+}
+
+// El ancho de cada estela aumenta hacia la cámara y se extingue con el pique.
+function launchStreaks(v,q,p,age,a) {
+  if (age < 0 || age >= .84 || !OPT.flash) return;
+  const n = QL.v || v.h<200 ? 1 : 3;
+  const f = Math.min(1,age*10, (.84-age)*2.65);
+  const y = p.y - p.s*.14;
+  q.save();
+  q.translate(p.x,y);
+  q.globalAlpha = .84*f;
+  for (const side of [-1,1]) {
+    q.save();q.scale(side,1);
+    for (let i=0;i<n;i++) {
+      const u=mod(age*3.7+i*.36,1);
+      const d=(.16+i*.08)*p.s;
+      const reach = p.s*(1.15+i*.71+u*.7);
+      const rise = p.s*(.73 + i*.13);
+      q.fillStyle=i===0 ? a.bar[1] : i===1?'#ffbc11':'#fff9c0';
+      q.beginPath();q.moveTo(d,0);
+      q.quadraticCurveTo(.63*reach,rise*.8,reach,rise);
+      q.lineTo(reach-.25*p.s*f,rise+.11*p.s*f);
+      q.quadraticCurveTo(.48*reach,rise*.85,d,0);q.fill();
+    }
+    q.restore();
+  }
+  q.restore();
+}
+
+// Detalles de las poses aéreas. Anclas en píxeles del dibujo original, medidas
+// desde el eje de la rueda trasera. Comparten el giro y la escala del piloto.
+const TRICK_ANCHOR = {
+  //       borde del mate    cámara       cabeza     punta de los dedos
+  pana:  {mate:[-28,-107], selfie:[31,-149], nap:[-3,-120], nohands:[54,-104]},
+  rappi: {mate:[-26,-117], selfie:[32,-139], nap:[-4,-130], nohands:[52,-105]},
+  james: {mate:[-26,-118], selfie:[26,-150], nap:[-1,-119], nohands:[55,-110]},
+  norma: {mate:[ 25,-115], selfie:[31,-132], nap:[-4,-118], nohands:[52,-98]},
+  yesi:  {mate:[ 24,-114], selfie:[28,-145], nap:[ 1,-117], nohands:[52,-104]},
+  multa: {mate:[-28,-121], selfie:[32,-150], nap:[-5,-122], nohands:[61,-106]}
+};
+
+// Minifiguras de la animación. Cada una se pinta sólo una vez.
+const TRICK_PIXELS = (() => {
+  const palette = {
+    '#':'#11072c', w:'#fffef5', c:'#b8ffff', t:'#28e9fe', b:'#0089ff', v:'#3338bf',
+    h:'#fff785', o:'#ff9c17', l:'#c8ff3a', g:'#25aa55', d:'#025849'
+  };
+  function stamp(rows) {
+    const [canvas,q] = mkc(Math.max(...rows.map(row => row.length)), rows.length);
+    rows.forEach((line,y) => {
+      for (let x = 0; x < line.length; x++) {
+        const col = palette[line[x]];
+        if (col) { q.fillStyle = col; q.fillRect(x,y,1,1); }
+      }
+    });
+    return canvas;
+  }
+  return {
+    leaf:stamp(['....####','..##llg#','.#lllgd#','.#llggd#','#hlgdd#.','#lgdd#..','#dd##...','###.....']),
+    star:stamp(['.....#.....','....#h#....','....#h#....','...#owo#...','.##hwwwh##.','#hhwwwwwhh#','.##hwwwh##.','...#owo#...','....#h#....','....#h#....','.....#.....']),
+    bubble:stamp([
+      '....#####....','..##ccctt##..','.#cwwcccttb#.','.#wwccttttb#.',
+      '#cwcttttttbb#','#ccttttbbtbb#','#cttttbbbbbb#','#ttttbbbbtbv#',
+      '#tttbbbbctbv#','.#bbbwwwtbv#.','.#vbbbbbbvv#.','..##vvvvv##..','....#####....'
+    ]),
+    z:stamp(['.#########','.#wwwwwww#','.#cccccc#.', '.#####w#..','....#w#...', '...#w#....','..#w#####.','.#wwwwww#.','.#tttttt#.','.########.']),
+    wake:stamp([
+      '....................####....','..................##wwwc##..',
+      '.................#wwcttttc#.','...............##wctbbtc#c#.',
+      '..............#wwctbbt#..#..','.............#wctbvtbb#.....',
+      '..........###wctbvbbt#......','.........#wwcctbbvbtb#..##..',
+      '.......##wctttbbvbbtb#.#wc#.','....###wwctbbbbvbbtbb##ctb#.',
+      '..##wwcctttbbvbbttttctttb#..','.#wcttttttbbbtttcwctbbvb#...',
+      '#wcttcctbbwccccwctbbvv##....','.#ttbbbbttttttbbvvv###......',
+      '..##bbvbbvvvvvv####.........','....###########.............'
+    ])
+  };
+})();
+
+function drawTrickAccent(v,q,r,x,y,k,u,rot = 0) {
+  if (r !== v.r || k < 17 || u < .04 || u >= 1) return;
+  const key = r.trK, pos = TRICK_ANCHOR[r.ch][key];
+  if (!pos && key !== 'surf') return;
+  const art = TRICK_PIXELS, simple = QL.v > 0 || v.h < 200 || v.w < 400;
+  const fade = Math.min(1,(u-.04)*9,(1-u)*8);
+  const sc = k * RH * 1.25 / 127;
+  q.save();
+  q.translate(Math.round(x),Math.round(y));
+  q.rotate(rot); q.scale(sc,sc);
+  q.translate(0,57);
+  if (pos) q.translate(pos[0],pos[1]);
+  const opacity = q.globalAlpha * fade;
+  q.globalAlpha = opacity;
+  function put(img,dx,dy,size,angle = 0) {
+    if (size < 2) return;
+    const w = Math.round(size), h = Math.round(w*img.height/img.width);
+    q.save(); q.translate(Math.round(dx),Math.round(dy));
+    if (angle) q.rotate(angle);
+    q.drawImage(img,-(w>>1),-(h>>1),w,h); q.restore();
+  }
+  if (key === 'mate') {
+    // El sprite ya tiene la bombilla. Prolongar el vapor lejos de la cara.
+    const dir = Math.sign(pos[0]);
+    q.scale(dir,1);
+    const n = simple ? 8 : 15;
+    for (let i=0; i<n; i++) {
+      const f = i/n, dx = Math.round(2+f*21+Math.sin(f*8-u*11)*f*7);
+      const dy = -9-Math.round(f*44);
+      q.globalAlpha = opacity*(1-f)*.83;
+      q.fillStyle = '#51314d'; q.fillRect(dx-4,dy-1,7,8);
+      q.fillStyle = '#fffde3'; q.fillRect(dx-3,dy-2,5,7);
+    }
+    for (let i=0; i<(simple ? 3 : 5); i++) {
+      const t = (u-i*.073)*1.28;
+      if (t <= 0 || t >= 1) continue;
+      q.globalAlpha = opacity*Math.min(1,5*t,4-4*t);
+      const far = i%2 ? 46 : 87, height = 134-i*22;
+      put(art.leaf,5+far*t,101*t*t-height*t,12+3*Math.sin(i*4),i+t*6);
+    }
+  } else if (key === 'selfie') {
+    // Encuadre que enfoca y se abre al sonar el obturador, sólo en el teléfono.
+    const pulse = Math.max(0,1-Math.abs(u-.51)*5);
+    const d = Math.round(17+9*(1-ease.out(Math.min(1,u*3)))+pulse*13);
+    for (let i=0; i<4; i++) {
+      q.rotate(Math.PI/2);
+      q.fillStyle = '#170b3f'; q.fillRect(-d-1,-d-1,12,5); q.fillRect(-d-1,-d-1,5,12);
+      q.fillStyle = u>.5 ? '#fff473' : '#48ffcc';
+      q.fillRect(-d,-d,10,3); q.fillRect(-d,-d,3,10);
+    }
+    if (OPT.flash && pulse > 0) {
+      if (!simple) v.glow(q,'gw',0,0,63*pulse,.62*opacity);
+      q.globalAlpha = opacity;
+      put(art.star,0,0,pulse*54,u*.45);
+      if (!simple) put(art.star,25,-17,pulse*24,-u*.83);
+    }
+  } else if (key === 'nap') {
+    const breath = .5-.5*Math.cos(TAU*u*1.5);
+    // Algunos pilotos ya traen letras sobre la cabeza.
+    const printed = r.ch === 'rappi' || r.ch === 'yesi' || r.ch === 'multa';
+    put(art.bubble,-19-breath*8,-6-breath*8,14+breath*15);
+    for (let i=0; i<(printed ? 2 : 3); ++i) {
+      const t = (u-i*.23)*1.16;
+      if (t <= 0 || t >= 1) continue;
+      q.globalAlpha = opacity*Math.min(1,8*t,4-4*t);
+      put(art.z,(printed?32:14)+48*t, -6-47*t,10+14*t,-.24+.28*t);
+    }
+  } else if (key === 'surf') {
+    // La cresta nace junto al manubrio, debajo de los pies del piloto.
+    const deck = r.ch === 'james' ? -79 : -62;
+    for (const dir of [-1,1]) {
+      q.save(); q.scale(dir,1);
+      const drift = Math.sin(TAU*u+dir);
+      const w = (60+dir*7*drift)*ease.out(Math.min(1,u*4));
+      put(art.wake,15+w/2,deck-2+drift*3,w,-.09);
+      for (let i=0; i<(simple ? 3 : 6); i++) {
+        const f = (u*1.6+i*.37)%1;
+        const dx = 44+f*(36+4*i), dy = deck-10-4*f*(1-f)*(23+4*i);
+        const s = Math.round(3+6*(1-f));
+        q.globalAlpha = opacity*(1-f*f);
+        q.fillStyle = '#130b3f'; q.fillRect(dx-1,dy-1,s+2,s+3);
+        q.fillStyle = '#12c5ff'; q.fillRect(dx,dy,s,s+1);
+        q.fillStyle = '#edffff'; q.fillRect(dx,dy,s-1,s-2);
+      }
+      q.restore();
+    }
+  } else if (key === 'nohands' && OPT.flash) {
+    for (const dir of [-1,1]) {
+      const dx = dir * (pos[0]+12) - pos[0];
+      const f = Math.sin(u*Math.PI);
+      put(art.star,dx,-6,(22+6*dir*Math.sin(9*u))*f,dir*u*.68);
+      if (!simple) put(art.star,dx+13*dir,-23,14*f,-dir*u*.55);
+    }
+  }
+  q.restore();
+}
+
 /* ============================================================
    HUD
    ============================================================ */
@@ -1710,6 +2275,7 @@ function drawHUD(v) {
   // cuenta regresiva
   if (G.state === 'cd' && !demo) { const t = G.cd - .6, n = Math.ceil(t); if (n > 0 && n <= 3) { const f = n - t; text(q, n, w / 2, h * .3, 'k44', 'fire', .5, lerp(sm ? 2.6 : 4, sm ? 1.3 : 2, ease.out(clamp(f * 3, 0, 1)))); } if (r.human >= 0) { const bw = 90, bx = w / 2 - bw / 2, by = h * .62; bar(q, bx, by, bw, 7, r.rev || 0, ['#fff', '#ffb02a', '#e04010'], .5); q.fillStyle = 'rgba(120,255,80,.55)'; q.fillRect(bx + bw * .55, by - 2, bw * .4, 11); text(q, touchOn ? 'STICK ARRIBA: ACELERÁ EN LO VERDE' : 'ARRIBA: ACELERÁ EN LO VERDE', w / 2, by - 13, 'p8', 'white', .5); } }
   if (G.goT > 0) text(q, '¡A FONDO!', w / 2, h * .32, big ? 'k44' : 'k26', 'gold', .5, 1 + (G.goT > .95 ? (G.goT - .95) * 12 : 0));
+  if (!demo && r.human >= 0 && r.stunts) stuntHUD(v);
   // corte de súper estilo SNK
   if (v.superT > 0 && r.ch === 'rappi') drawFiveStars(v);
   else if (v.superT > 0) drawSuperBanner(v);
@@ -2080,6 +2646,86 @@ const superBanners = (() => {
 })();
 function drawSuperBanner(v) { superBanners(v); }
 
+// Un único cartel lateral para todo el vuelo. La cifra es el total de
+// los trucos realizados en ese salto, incluido el premio de precisión.
+function stuntHUD(v) {
+  const {g:q, w,h,r} = v, st=r.stunts;
+  if (r.done || r.st === 'crash' || v.superT > 0 || G.state !== 'run') return;
+  const inAir = !st.ground, age = G.t - (st.ground || st.start);
+  const elapsed = G.t - st.start;
+  const small = w < 400 || h < 200, compact = small || G.mode === 'tut' || !!v.fm;
+  const scale = small ? .58 : compact ? .72 : 1;
+  const key = r.trick > 0 ? r.trK : st.key;
+  if (!key || (!inAir && age >= 1.12)) return;
+  const a = SUPER_STYLE[r.ch], hot = st.perfect ? '#ffdc19' : a.bar[1];
+  const inn=clamp(elapsed*10,0,1), out=inAir ? 0 : clamp((age-.91)/.21,0,1);
+  const shift = OPT.shake ? ease.in(1-inn)+ease.in(out) : 0;
+  const title = inAir ? TRK[key][0] : st.perfect ? '¡PERFECTO!' : st.ras ? '¡AL RAS!' : st.count >= 3 ? '¡TRIPLE!' : st.count === 2 ? '¡DOBLETE!' : TRK[key][0];
+  const width = 196;
+  const x = Math.round(7-width*scale*shift);
+  const y = small ? (h<200 ? 63 : 105) : v.fm ? 51 : G.mode==='tut' ? 104 : 112;
+  q.save();
+  q.globalAlpha=(1-out)*inn;
+  q.translate(x,y);q.scale(scale,scale);
+  q.rotate(-.05);
+  const pop = OPT.shake && !inAir ? .13*Math.max(0,1-age*6) : 0;
+  q.scale(1+pop,1+pop);
+  const col = st.perfect ? '#762641' : '#28194b';
+  q.fillStyle='#100825'; para(q,-12,2,width+6,43,.38);
+  q.fillStyle=hot; para(q,-12,0,width+5,40,.38);
+  q.fillStyle=col; para(q,-12,2,width+2,35,.38);
+  q.fillStyle='#100825'; para(q,-12,2,width-14,35,.38);
+  q.fillStyle=hot; para(q,width-4,0,4,40,.38);
+  const k = Math.min(1,167/textW(title,'k26'));
+  text(q,title,88,7+12*(1-k),'k26',st.perfect?'gold':st.ras?'fire':'white',.5,k);
+  const badge = r.trick > 0 ? st.count+1 : st.count;
+  const detail = badge>2 ? badge+' TRUCOS' : badge===2 ? 'DOBLETE' : 'TRUCO';
+  const tag = inAir && r.trick > 0 ? detail : st.ras ? 'AL RAS' : st.perfect && badge < 2 ? 'TURBO' : detail;
+  q.fillStyle='#100825';para(q,0,-13,105,18,.4);
+  q.fillStyle=hot;para(q,1,-12,6,15,.4);
+  text(q,tag,16,-9,'p8',st.ras?'gold':'white');
+  if (st.points > 0) {
+    const pts = '+'+st.points;
+    const emphasis = OPT.shake ? 1+.19*clamp(1-(G.t-(st.ground||st.catchT))*6,0,1) : 1;
+    const sw = Math.max(95, textW(pts,'b14')+20);
+    q.fillStyle='#100825';para(q,9,40,sw,24,.41);
+    text(q,pts,14+sw/2,44,'b14','gold',.5,emphasis);
+  }
+  q.restore();
+  if (inAir && !r.slam && r.vy < 2 && (st.count || r.trick > 0)) drawLandingCue(v,st,scale,y);
+}
+
+// Se anticipa el momento de contacto. El borde verde y las dos flechas
+// indican la ventana incluso cuando el audio está desactivado.
+function drawLandingCue(v,st,scale,panelY) {
+  const {g:q,r,w,h} = v, steps = landingSteps(r);
+  if (steps > 35 || (r.trick > 0 && r.trick * TRK[r.trK][1] > steps*DT + .001)) return;
+  const small = w<400 || h<200, zone = steps<=LAND_STEPS;
+  const locked = st.tap != null, good = locked ? st.tap<=LAND_STEPS : zone;
+  const color = good ? '#8bff32' : locked ? '#ff9047' : '#ffdf4a';
+  const x = v.fm ? w/2 : 7+96*scale;
+  const y = v.fm ? h-37 : panelY+74*scale;
+  const label = locked ? (good?'¡JUSTO!':'TEMPRANO') : zone?'¡SALTO!':small?'SALTO':'TOCÁ SALTO';
+  q.save();q.translate(Math.round(x),y);
+  if (scale < 1) q.scale(.79,.79);
+  box(q,-54,-4,108,24,'#110b2a',color,.27);
+  text(q,label,2,0,'p8',good?'green':'white',.5);
+  q.fillStyle='#524569';q.fillRect(-49,12,98,4);
+  q.fillStyle='#7cfc40';q.fillRect(21,12,28,4);
+  const pos = Math.round(49-Math.min(35,st.tap ?? steps)*2.8);
+  q.fillStyle='#fff';q.fillRect(pos-1,10,3,8);
+  if (!small) for (const d of [-1,1]) {
+    q.save();q.scale(d,1);
+    for (let i=0; i<2; i++) {
+      const a=59+10*i+(good?0:3);
+      q.fillStyle='#100825';para(q,a,0,8,9,.64);para(q,a+6,8,8,9,-.64);
+      q.fillStyle=color;para(q,a+1,0,5,9,.64);para(q,a+7,8,5,9,-.64);
+    }
+    q.restore();
+  }
+  q.restore();
+}
+
 /* ============================================================
    PANTALLAS
    ============================================================ */
@@ -2158,7 +2804,7 @@ const S_How = {
       L.forEach((l, i) => { const y = 56 + i * 40; g.fillStyle = 'rgba(11,8,32,.5)'; g.fillRect(14, y, W - 28, 37); const s = SPR[l[2]]; drawC(g, s, 42, y + 18, 34 / Math.max(s.w, s.h)); text(g, l[0], 76, y + 4, 'b14', 'gold'); text(g, l[1], 76, y + 23, 'p8', 'white'); });
     } else if (this.p === 2) {
       const D = ['', ' + LADO', ' + ARRIBA'], L = []; TGR.forEach((S, i) => S.forEach((a, j) => a.forEach(k => L.push([k, (i ? 'ÍTEM' : 'GOLPE') + D[j]])))); L.push(['slam', 'ABAJO']);
-      L.forEach(([k, inp], i) => { const x = 14 + (i % 3) * 206, y = 54 + (i / 3 | 0) * 54, T = TRK[k], s = SPR['pana.' + (T ? T[3] : 'slam')]; g.fillStyle = i < 6 ? 'rgba(11,8,32,.55)' : 'rgba(90,10,80,.55)'; g.fillRect(x, y, 200, 50); if (s) { const c = 46 / Math.max(s.h, s.w); drawC(g, s, x + 26, y + 25, c, T && (T[4] === 'back' || T[4] === 'front') ? (T[4] === 'back' ? 1 : -1) * (FT * 3 % TAU) : 0); } text(g, T ? T[0] : 'APLASTÓN', x + 54, y + 10, 'p8', 'gold'); text(g, inp, x + 54, y + 24, 'p8', 'white'); text(g, T ? T[2] + ' PTS' : 'TERREMOTO', x + 54, y + 37, 'p8', 'ice'); }); text(g, 'REPETÍ LA MISMA ENTRADA Y ALTERNA. VARIAR PAGA MÁS. TERMINALO AL RAS DEL PISO: TURBO.', W / 2, 328, 'p8', 'gold', .5, .82);
+      L.forEach(([k, inp], i) => { const x = 14 + (i % 3) * 206, y = 54 + (i / 3 | 0) * 54, T = TRK[k], s = SPR['pana.' + (T ? T[3] : 'slam')]; g.fillStyle = i < 6 ? 'rgba(11,8,32,.55)' : 'rgba(90,10,80,.55)'; g.fillRect(x, y, 200, 50); if (s) { const c = 46 / Math.max(s.h, s.w); drawC(g, s, x + 26, y + 25, c, T && (T[4] === 'back' || T[4] === 'front') ? (T[4] === 'back' ? 1 : -1) * (FT * 3 % TAU) : 0); } text(g, T ? T[0] : 'APLASTÓN', x + 54, y + 10, 'p8', 'gold'); text(g, inp, x + 54, y + 24, 'p8', 'white'); text(g, T ? T[2] + ' PTS' : 'TERREMOTO', x + 54, y + 37, 'p8', 'ice'); }); text(g, 'REPETÍ PARA ALTERNAR. TRAS EL TRUCO, TOCÁ SALTO EN VERDE PARA CAER PERFECTO.', W / 2, 328, 'p8', 'gold', .5, .82);
     } else {
       const L = [['chancleta', 'PERSIGUE AL DE ADELANTE'], ['pizza', 'TRES PLATOS VOLADORES'], ['sandia', 'BOWLING FRUTAL'], ['banana', 'TRAMPA PARA EL DE ATRÁS'], ['gomas', 'PIQUETE EN TRES CARRILES'], ['verdura', 'ESTAMPIDA DE VIEJAS A LOS PUNTEROS'], ['birra', 'PIQUE GRATIS, PERO SUBE EL ALCOHOL'], ['mate', 'BAJA EL ALCOHOL Y CURA'], ['empanada', 'AGUANTE A PLENO'], ['casco', 'TE SALVA DE UN PALO'], ['nitro', 'ADRENALINA EN BOTELLA'], ['caja', 'ÍTEM SORPRESA']];
       L.forEach((l, i) => { const x = 18 + (i % 2) * 306, y = 58 + (i / 2 | 0) * 42; g.fillStyle = 'rgba(11,8,32,.5)'; g.fillRect(x, y, 298, 38); const s = SPR['items.' + l[0]]; drawC(g, s, x + 22, y + 19, 32 / Math.max(s.w, s.h)); text(g, ITEMS[l[0]] || l[0].toUpperCase(), x + 46, y + 5, 'b14', 'gold'); text(g, l[1], x + 46, y + 24, 'p8', 'white'); }); text(g, 'EN EL CONTROL, CON MÁS DE 30% DE ALCOHOL, TE FRENAN. ABAJO + ÍTEM: TIRA SANDÍA PARA ATRÁS.', W / 2, 322, 'p8', 'ice', .5, .8);
@@ -2207,7 +2853,7 @@ const S_VsOpt = {
   draw() { const o = this.o, T = THEMES[TRACKS[o.tr].theme], bg = IMG[T.bg]; g.fillStyle = T.sky; g.fillRect(0, 0, W, H); g.drawImage(bg, -((FT * 14) % 100), 0, bg.width * 1.3, bg.height * 1.3); g.fillStyle = 'rgba(11,8,32,.62)'; g.fillRect(0, 0, W, H); header('ARMÁ LA CARRERA'); const L = [['PISTA', T.name], ['BOTS', o.bots ? o.bots : 'NINGUNO'], ['DIFICULTAD', DIFF[OPT.diff]], ['GANA', ['EL QUE LLEGA PRIMERO', 'EL QUE SUMA MÁS PUNTOS'][o.rule]], ['¡LARGAR!', '']]; L.forEach((l, i) => { const y = 92 + i * 40, s = this.i === i; if (s) { g.fillStyle = '#fff'; para(g, 38, y - 11, 556, 32, .5); g.fillStyle = i === 4 ? '#e06a10' : '#ff2d6a'; para(g, 40, y - 9, 552, 28, .5); } if (i === 4) text(g, l[0], W / 2, y - 6, 'k26', s ? 'gold' : 'grey', .5); else { text(g, l[0], 70, y, 'b14', s ? 'white' : 'grey'); text(g, (s ? '< ' : '') + l[1] + (s ? ' >' : ''), 566, y, 'b14', s ? 'gold' : 'white', 1); } }); hint(T.sub); }
 };
 /* ---------- tarjeta de nivel ---------- */
-const TIPS = ['CUANTO MÁS FINITO PASÁS, MÁS ADRENALINA', 'EL MATE BAJA EL ALCOHOL ANTES DEL CONTROL', 'EN ÉXTASIS PODÉS REVENTAR COLECTIVOS', 'PEGALE A UN RIVAL JUSTO CUANDO VIENE UN TAXI', 'JUGÁ CON LA LARGADA: ACELERÁ EN LO VERDE', 'PONETE ATRÁS DE UN RIVAL: LA SUCCIÓN TE CHUPA', 'TRES VIEJAS SEGUIDAS ES CHUZA', 'VIEJAZO A FONDO, EN ÉXTASIS O CON TRUCO: FOTOMULTA Y BONUS', 'DERRAPÁ EN LAS CURVAS: FRENO + DIRECCIÓN', 'WILLY + SALTO = SÚPER SALTO: PASÁS BONDIS POR ARRIBA', 'CAÉ CON ARRIBA APRETADO Y ENGANCHÁS WILLY: EL COMBO SIGUE', 'EN EL AIRE Y EN WILLY EL COMBO NO SE CORTA', 'EN EL AIRE, ABAJO ES APLASTÓN', 'HAY 13 TRUCOS: PROBÁ GOLPE E ÍTEM CON CADA DIRECCIÓN', 'TERMINÁ UN TRUCO AL RAS DEL PISO Y SALÍS CON TURBO', 'CON LA RUEDA LEVANTADA LE PEGÁS AL DE ADELANTE', 'EL QUE TE VOLTEÓ QUEDA MARCADO: VENGANZA PAGA 5000'];
+const TIPS = ['TRAS UN TRUCO, TOCÁ SALTO EN VERDE PARA CAER PERFECTO', 'CUANTO MÁS FINITO PASÁS, MÁS ADRENALINA', 'EL MATE BAJA EL ALCOHOL ANTES DEL CONTROL', 'EN ÉXTASIS PODÉS REVENTAR COLECTIVOS', 'PEGALE A UN RIVAL JUSTO CUANDO VIENE UN TAXI', 'JUGÁ CON LA LARGADA: ACELERÁ EN LO VERDE', 'PONETE ATRÁS DE UN RIVAL: LA SUCCIÓN TE CHUPA', 'TRES VIEJAS SEGUIDAS ES CHUZA', 'VIEJAZO A FONDO, EN ÉXTASIS O CON TRUCO: FOTOMULTA Y BONUS', 'DERRAPÁ EN LAS CURVAS: FRENO + DIRECCIÓN', 'WILLY + SALTO = SÚPER SALTO: PASÁS BONDIS POR ARRIBA', 'CAÉ CON ARRIBA APRETADO Y ENGANCHÁS WILLY: EL COMBO SIGUE', 'EN EL AIRE Y EN WILLY EL COMBO NO SE CORTA', 'EN EL AIRE, ABAJO ES APLASTÓN', 'HAY 13 TRUCOS: PROBÁ GOLPE E ÍTEM CON CADA DIRECCIÓN', 'TERMINÁ UN TRUCO AL RAS DEL PISO Y SALÍS CON TURBO', 'CON LA RUEDA LEVANTADA LE PEGÁS AL DE ADELANTE', 'EL QUE TE VOLTEÓ QUEDA MARCADO: VENGANZA PAGA 5000'];
 const S_Card = {
   enter() { this.tip = pick(TIPS); SND.music(null); SND.play('siren', .4); }, tick() { if (FT > 4.2 || (FT > .8 && (anyP('a') || anyP('s')))) startRace(); }, esc() { go(S_Menu); },
   draw() {
@@ -2267,7 +2913,7 @@ const S_Result = {
   draw() {
     const R = this.R, T = THEMES[R.th]; stripes('#141a5c', '#1a226c'); const bg = IMG[T.bg]; g.globalAlpha = .28; g.drawImage(bg, -40, 60, bg.width * 1.2, bg.height * 1.2); g.globalAlpha = 1; dots('#0b0820', .8); header(R.mode === 'inf' ? 'HASTA ACÁ LLEGASTE' : 'RESULTADO', R.mode === 'inf' ? '' : T.name);
     const n = R.L.length, solo = R.L.filter(r => r.human >= 0).length === 1, lw = solo ? 372 : W - 40; R.L.forEach((r, i) => { const y = 58 + i * (R.mode === 'inf' ? 60 : 43), e = ease.out(clamp((FT - .15 - i * .1) / .25, 0, 1)), x = lerp(-lw - 40, 14, e), h = r.human >= 0; g.fillStyle = h ? '#fff' : 'rgba(11,8,32,.7)'; para(g, x, y, lw, 29, .4); if (h) { g.fillStyle = PCOL[r.human]; para(g, x + 2, y + 2, lw - 4, 25, .4); g.fillStyle = 'rgba(11,8,32,.55)'; para(g, x + 2, y + 2, lw - 4, 25, .4); } text(g, i + 1, x + 20, y + 5, 'k26', i === 0 ? 'gold' : i < 3 ? 'ice' : 'white', 0, .85); const f = face(r.ch, i > 3); g.save(); g.beginPath(); g.rect(x + 46, y + 1, 40, 27); g.clip(); g.fillStyle = r.C.col; g.fillRect(x + 46, y + 1, 40, 27); g.drawImage(f.img, f.x, f.y, f.w, f.h, x + 38, y, 56, 56 * f.h / f.w); g.restore(); text(g, (h ? 'P' + (r.human + 1) + ' ' : '') + r.C.name, x + 96, y + 9, 'b14', h ? 'white' : 'grey'); text(g, fmt(r.score), x + (solo ? 296 : lw - 150), y + 10, 'p8', 'gold', 1); if (R.mode !== 'inf') text(g, tfmt(r.done), x + lw - 6, y + 10, 'p8', 'white', 1); if (!solo && h && FT > 1.4) text(g, R.gr[i], x + lw - 230, y + 4, 'k26', 'pink', .5); });
-    if (solo && FT > .7) { const r = R.L.find(q => q.human >= 0), i = R.L.indexOf(r), x = 404, s = r.stat; box(g, x, 58, 224, 262, 'rgba(30,14,80,.86)', '#ffd23a'); const rows = [['CASI CASI', s.casi], ['AUTOS SALTADOS', s.saltos], ['MEJOR REBOTE', 'x' + s.reb], ['MEJOR WILLY', s.wmax.toFixed(1) + ' S'], ['VIEJAZOS / FOTOS', s.viejas + ' / ' + (s.fotos || 0)], ['TRUCOS / DISTINTOS', s.trucos + ' / ' + (s.dist || 0)], ['MEJOR COMBO', r.maxC], ['KOS / PALOS', s.ko + ' / ' + s.choques], ['MÁXIMA', Math.round(s.max) + ' KM/H']]; rows.forEach((q, k) => { if (FT < .8 + k * .09) return; text(g, q[0], x + 10, 68 + k * 16, 'p8', 'ice'); text(g, q[1], x + 214, 68 + k * 16, 'p8', 'white', 1); }); if (FT > 1.8) { const k = clamp((FT - 1.8) / .15, 0, 1); if (R.mode === 'inf') { text(g, R.z + ' M', x + 112, 216, 'b14', 'ice', .5); } if (R.rec && (R.rec.t || R.rec.s) && (FT * 3 | 0) & 1) text(g, R.rec.t ? '¡RÉCORD DE TIEMPO!' : '¡RÉCORD DE PUNTOS!', x + 112, 218, 'p8', 'pink', .5); text(g, 'NOTA', x + 16, 246, 'b14', 'white'); text(g, R.gr[i], x + 136, 236, 'k44', { S: 'pink', A: 'gold', B: 'ice', C: 'green', D: 'grey' }[R.gr[i]], .5, lerp(5, 1.7, k)); if (!this.st && k >= 1) { this.st = 1; SND.play('punch'); SND.play('explosion', .5); } } }
+    if (solo && FT > .7) { const r = R.L.find(q => q.human >= 0), i = R.L.indexOf(r), x = 404, s = r.stat; box(g, x, 58, 224, 262, 'rgba(30,14,80,.86)', '#ffd23a'); const rows = [['CASI CASI', s.casi], ['AUTOS SALTADOS', s.saltos], ['MEJOR REBOTE', 'x' + s.reb], ['MEJOR WILLY', s.wmax.toFixed(1) + ' S'], ['VIEJAZOS / FOTOS', s.viejas + ' / ' + (s.fotos || 0)], ['TRUCOS / DISTINTOS', s.trucos + ' / ' + (s.dist || 0)], ['CAÍDAS PERFECTAS', s.perfects || 0], ['MEJOR COMBO', r.maxC], ['KOS / PALOS', s.ko + ' / ' + s.choques], ['MÁXIMA', Math.round(s.max) + ' KM/H']]; rows.forEach((q, k) => { if (FT < .8 + k * .09) return; text(g, q[0], x + 10, 68 + k * 15, 'p8', 'ice'); text(g, q[1], x + 214, 68 + k * 15, 'p8', 'white', 1); }); if (FT > 1.8) { const k = clamp((FT - 1.8) / .15, 0, 1); if (R.mode === 'inf') { text(g, R.z + ' M', x + 112, 216, 'b14', 'ice', .5); } if (R.rec && (R.rec.t || R.rec.s) && (FT * 3 | 0) & 1) text(g, R.rec.t ? '¡RÉCORD DE TIEMPO!' : '¡RÉCORD DE PUNTOS!', x + 112, 218, 'p8', 'pink', .5); text(g, 'NOTA', x + 16, 246, 'b14', 'white'); text(g, R.gr[i], x + 136, 236, 'k44', { S: 'pink', A: 'gold', B: 'ice', C: 'green', D: 'grey' }[R.gr[i]], .5, lerp(5, 1.7, k)); if (!this.st && k >= 1) { this.st = 1; SND.play('punch'); SND.play('explosion', .5); } } }
     if (R.mode === 'inf' && FT > 1.2) { const d = R.old - R.z, L = R.recz ? '¡NUEVO RÉCORD: ' + R.z + ' M!' : d < R.old * .25 ? '¡TE FALTARON ' + d + ' METROS!' : 'TU RÉCORD: ' + R.old + ' M'; text(g, L, 200, 160, 'b28', R.recz ? 'pink' : 'fire', .5, textW(L, 'b28') > 370 ? 370 / textW(L, 'b28') : 1); if ((FT * 3 | 0) & 1) text(g, touchOn ? '¡TOCÁ ACÁ: OTRA VEZ!' : 'ÍTEM (H O C): ¡OTRA VEZ YA!', 200, 214, 'b14', 'gold', .5); }
     hint(!this.qual ? 'HAY QUE TERMINAR ENTRE LOS 3 PRIMEROS...' : RUN.mode === 'camp' ? 'GOLPE: SEGUIR' : 'GOLPE: SEGUIR');
   }

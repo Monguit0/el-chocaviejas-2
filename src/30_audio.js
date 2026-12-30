@@ -24,6 +24,7 @@ const SND = {
     if (!b) { this.syn(k, v, rate); return; } const now = performance.now(); this.lastS = this.lastS || {}; if (now - (this.lastS[k] || 0) < 45) return; this.lastS[k] = now;
     const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g);
     if (ac.createStereoPanner && human >= 0 && G && G.humans.length > 1) { const p = ac.createStereoPanner(); p.pan.value = human & 1 ? .45 : -.45; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start(t);
+    if (k === 'jump' && human >= 0) return g.gain;
   },
   tone(f, d, v = .2, type = 'square', f2, at = 0) { const ac = this.ac; if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(this.sg); o.start(t); o.stop(t + d + .02); },
   syn(k, v, rate) {

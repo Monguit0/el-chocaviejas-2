@@ -19,13 +19,15 @@ function bubble(r, s) {
 }
 
 function doJump(r) {
+  resetStunts(r);
   const sup = r.pitch > .3; r.jb = 0; r.vy = (sup ? SUPER : JUMP) * (r.C.jmp || 1); r.y = .05; r.airT = 0; r.tn = 0; r.chain = 0; r.jsup = sup; r.jmp = 1; r.slam = 0; r.atk = 0; r.stat.brincos = (r.stat.brincos || 0) + 1;
   if (sup) { say(r, '¡SÚPER SALTO!', 'ice'); combo(r); score(r, 400); shake(r, .3); hitFx(r.z, r.x, .3, 1, 3, r.v); }
-  r.pitch = 0; r.pv = 0; sfx('jump', r, sup ? 1 : .8, sup ? .8 : rnd(1, 1.15)); dust(r, sup ? 5 : 2);
+  r.pitch = 0; r.pv = 0; r.jumpAudio = sfx('jump', r, sup ? 1 : .8, sup ? .8 : rnd(1, 1.15)); dust(r, sup ? 5 : 2);
 }
 // próximo auto alineado: el rebote se calcula solo para caer justo encima
 function nextCar(r, not) { let b = null, bd = 1e9; for (const c of G.carsNear(r.z, 135, 0)) { const d = c.z - r.z; if (c === not || c.dead > G.t || c.big || d < 26 || d > 125 || Math.abs(c.x - r.x) > 2.6) continue; if (d < bd) { bd = d; b = c; } } return b; }
 function bounce(r, c) {
+  if (r.stunts) r.stunts.tap = null;
   r.chain = (r.chain || 0) + 1; const n = r.chain, nx = nextCar(r, c), T = nx ? (nx.z - r.z) / (r.v + CARV) : 0; r.y = CARD[c.s] * 1.15; r.vy = nx ? clamp(GRAV / 2 * T, 7.2, 14) : 9.6; r.jmp = 0; r.airT = 0; r.near.set(c, G.t); r.stat.reb = Math.max(r.stat.reb || 0, n); r.stat.saltos++; r.nx = nx;
   const sl = r.slam; r.slam = 0; c.hitT = .5; c.sq = .4;
   if (sl) { blowCar(r, c); score(r, 1800, '¡APLASTADO!', 'fire'); say(r, '¡APLASTADO!', 'fire'); vo('aplastado', r); }
@@ -35,12 +37,14 @@ function bounce(r, c) {
 function blowCar(r, c) { part({ z: c.z + 1, x: c.x, y: .6, vx: rnd(-9, 9), vy: rnd(9, 14), vz: r.v * .9, g: 19, life: 1.7, sp: (c.big ? 'trucks.' : 'cars.') + c.s, size: CARD[c.s], vr: rnd(-7, 7) }); boom(c.z, c.x, .3, 4.6); debris(c.z, c.x, r.v * .7, ['tacho', 'gomas', 'cono'], 5); sfx('explosion', r); shake(r, .6); c.dead = G.t + 6; c.hitT = 1.2; }
 function startTrick(r, set) {
   const bot = r.human < 0 || G.auto || G.demo, d = bot ? rint(0, 2) : r.in.up ? 2 : Math.abs(r.in.x) > .3 ? 1 : 0; if (bot) set = rnd() < .4 ? 1 : 0; const L = TGR[set][d], tg = r.tg || (r.tg = {}), key = set * 3 + d; tg[key] = tg[key] === undefined ? 0 : (tg[key] + 1) % L.length;
-  r.trick = 1; r.trK = L[tg[key]]; r.trD = r.in.x < 0 ? -1 : 1; r.shotS = 0; sfx('nearmiss', r, .8, .8);
+  r.trick = 1; r.trK = L[tg[key]]; r.trD = r.in.x < 0 ? -1 : 1; beginStunt(r);
 }
 function endTrick(r) {
   const k = r.trK, t = TRK[k], u = r.tu || (r.tu = {}), n = u[k] = (u[k] || 0) + 1, js = r.js || (r.js = []), fresh = n === 1, ras = r.vy < 0 && r.y < 1.15; r.trick = 0; r.tn = (r.tn || 0) + 1; r.stat.trucos++; if (fresh) r.stat.dist = (r.stat.dist || 0) + 1; if (!js.includes(k)) js.push(k);
-  const val = t[2] * r.tn * [1, 1, .8, .6, .45][Math.min(4, n)] * (ras ? 1.6 : 1) * (js.length > 1 ? 1 + js.length * .15 : 1); score(r, val, '¡' + t[0] + '!' + (r.tn > 1 ? ' x' + r.tn : ''), fresh ? 'pink' : 'green'); combo(r, 2); adren(r, fresh ? 14 : 10); if (r.human >= 0) SND.play('powerup', .4, 1 + r.tn * .15);
-  if (ras) { say(r, '¡AL RAS!', 'fire'); vo('alras', r); r.turbo = Math.max(r.turbo, .8); } else if (r.tn === 3) { say(r, '¡TRES TRUCOS EN EL AIRE!', 'pink', 1); vo('locura', r, 1); sfx('crowd', r, .6); } else if (r.tn === 2) { say(r, '¡DOBLETE!', 'green'); if (rnd() < .6) vo('truco', r); }
+  const val = t[2] * r.tn * [1, 1, .8, .6, .45][Math.min(4, n)] * (ras ? 1.6 : 1) * (js.length > 1 ? 1 + js.length * .15 : 1);
+  completeStunt(r, score(r, val), ras);
+  combo(r, 2); adren(r, fresh ? 14 : 10);
+  if (ras) { vo('alras', r); r.turbo = Math.max(r.turbo, .8); } else if (r.tn === 3) { vo('locura', r, 1); sfx('crowd', r, .6); } else if (r.tn === 2) { if (rnd() < .6) vo('truco', r); }
   if (r.stat.dist === 13 && fresh) { say(r, '¡LOS 13 TRUCOS!', 'gold', 1); vo('leyenda', r, 2); score(r, 20000); }
 }
 function shockwave(r) {
@@ -52,20 +56,27 @@ function shockwave(r) {
 }
 // salto, vuelo y aterrizaje. Devuelve true si se estroló
 function stepAir(r, I) {
-  if (I.pj) r.jb = .15; const air = r.y > .02;
+  // Un súper salto puede quedar a 0,017 m antes del último paso de caída.
+  const air = r.y > 0;
+  if (I.pj && !tryLanding(r)) r.jb = .15;
   if (r.jb > 0 && !air && r.vy <= 0 && r.stun <= 0 && !(r.landT > 0) && !r.done) doJump(r);
-  if (!(r.y > .02 || r.vy > 0)) return;
+  if (!(r.y > 0 || r.vy > 0)) return;
   if (r.jmp && !r.jsup && !I.j && r.vy > 4.6) r.vy = 4.6; // salto corto si soltás
   if (I.pd && r.y > .5 && !r.slam && !r.trick) { r.slam = 1; r.vy = -34; sfx('nearmiss', r, 1, .5); }
   r.y += r.vy * DT; r.vy -= GRAV * DT; r.airT = (r.airT || 0) + DT;
   if (r.vy < 0 && !r.slam) for (const c of G.carsNear(r.z, 60, 0)) if (!c.big && Math.abs(c.x - r.x) < 1.9 && c.z > r.z) { r.x += clamp(c.x - r.x, -1, 1) * 2.6 * DT; break; }
-  if (r.trick > 0) { const t = TRK[r.trK]; r.trick -= DT / t[1]; if (r.trK === 'selfie' && r.trick < .5 && !r.shotS) { r.shotS = 1; hitFx(r.z, r.x + .5, r.y + 1.4, 3, 1.6, r.v); if (r.human >= 0) SND.play('tick', 1); } if (r.trick <= 0) endTrick(r); }
+  if (r.trick > 0) { const t = TRK[r.trK]; r.trick -= DT / t[1]; if (r.trick <= 0) endTrick(r); }
   if (r.y > 0) return;
   r.y = 0; const v0 = r.vy; r.vy = 0;
-  if (r.slam) { shockwave(r); r.js = null; r.tn = 0; r.landT = .22; r.trick = 0; r.chain = 0; return; }
-  if (r.trick > .3) { say(r, '¡MAL ATERRIZAJE!', 'red'); r.trick = 0; crash(r, 'trick'); return true; }
+  if (r.slam) { resetStunts(r); shockwave(r); r.js = null; r.tn = 0; r.landT = .22; r.trick = 0; r.chain = 0; return; }
+  if (r.trick > .3) { resetStunts(r); say(r, '¡MAL ATERRIZAJE!', 'red'); r.trick = 0; crash(r, 'trick'); return true; }
+  const finished = !r.trick;
   r.trick = 0; r.landT = .06; dust(r, 4); shake(r, clamp(-v0 * .03, .1, .45)); sfx('punch', r, .45, .8); if (r.airT > 1.05) { score(r, 300, '¡VUELO ' + (r.airT * r.v | 0) + 'M!', 'ice'); adren(r, 6); }
-  if (r.tn > 0) { r.turbo = Math.max(r.turbo, .55 + r.tn * .15); }
+  if (r.tn > 0) {
+    r.turbo = Math.max(r.turbo, .55 + r.tn * .15);
+    landStunt(r, finished);
+  } else r.stunts = null;
+  r.jumpAudio = null;
   if (I.up && r.human >= 0) { r.pitch = .46; r.pv = .1; pop(r, '¡ENGANCHASTE WILLY!', 'green'); combo(r); } r.airT = 0; r.tn = 0; r.chain = 0; r.js = null;
 }
 // willy: péndulo inestable. Arriba levanta, abajo baja, y hay una zona dulce

@@ -106,7 +106,17 @@ class View {
     if (r.turbo > 0 || r.ext > 0) { const fl = AUX.exhaust[r.ch][(tm * 24 | 0) % 3], k = (r.ext > 0 ? .95 : .7) * p.s / 45, cut = fl.w * .24; for (const s of r.ch === 'norma' ? [-1, 1] : [1]) { q.save(); q.translate(px + s * .26 * p.s, py - .42 * p.s); q.rotate(Math.PI / 2 - s * .22 + r.lean * .3); q.globalCompositeOperation = 'lighter'; q.drawImage(fl.img, fl.x + cut, fl.y, fl.w - cut, fl.h, 0, -fl.h * k / 2, (fl.w - cut) * k, fl.h * k); q.restore(); } this.glow(q, SUPER_STYLE[r.ch].glow, px, py - .3 * p.s, 1.5 * p.s, .55); }
     if (this.T.night && r.v > 5) { this.glow(q, 'gr', px + r.lean * .2 * p.s, py - .75 * p.s, .55 * p.s, .7); }
     if (r.ext > 0) powerBike(this, q, r, p);
-    const P = { ...p, x: px, y: py }; this.bill(q, sp, P, hm, O); if (r.flash > 0) this.bill(q, sil(sp, '#fff'), P, hm, { ...O, a: .8, nr: 1 }); else if (r.multa > 0 && (!OPT.flash || (tm * 10 | 0) & 1)) this.bill(q, sil(sp, '#4a90ff'), P, hm, { ...O, a: .4, nr: 1 });
+    const P = { ...p, x: px, y: py };
+    if (me && r.trick > 0 && r.stunts) {
+      paintStunt(this,q,r,P,sp,hm,O);
+    } else {
+      const squash = me && r.stunts?.ground ? stuntSuspension(this,q,P,r.stunts) : 0;
+      if (squash) {
+        q.save(); q.translate(px,py); q.scale(1 + squash*.55, 1 - squash); q.translate(-px,-py);
+      }
+      this.bill(q, sp, P, hm, O); if (r.flash > 0) this.bill(q, sil(sp, '#fff'), P, hm, { ...O, a: .8, nr: 1 }); else if (r.multa > 0 && (!OPT.flash || (tm * 10 | 0) & 1)) this.bill(q, sil(sp, '#4a90ff'), P, hm, { ...O, a: .4, nr: 1 });
+      if (squash) q.restore();
+    }
     if (r.casco) { const c = SPR['items.casco']; drawC(q, c, px + Math.cos(tm * 4) * .9 * p.s, py - (1.5 + Math.sin(tm * 4) * .2) * p.s, .42 * p.s / c.h); }
     if (!me && r.multa > 0 && r.multaBy === this.r.id && this.r.ext > 0) citationTarget(q, p, r);
     if (r.wave > 0 && r.ext > 0 && r.ch === 'pana') bassWave(q, r, p);
