@@ -185,12 +185,13 @@ const SND = {
   // motor: dos osciladores + subgrave con cambios de marcha; la bici hace cric-cric
   engine(i, r) {
     const ac = this.ac; if (!ac) return; let e = this.eng[i];
-    if (!r) { if (e) { e.g.gain.setTargetAtTime(0, ac.currentTime, .05); } return; }
+    if (!r) { if (e) { stopSpeedAudio(e); e.g.gain.setTargetAtTime(0, ac.currentTime, .05); } return; }
     if (!e) { e = this.eng[i] = { o: ac.createOscillator(), o2: ac.createOscillator(), f: ac.createBiquadFilter(), g: ac.createGain(), n: ac.createBufferSource(), nf: ac.createBiquadFilter(), ng: ac.createGain() }; e.o.type = 'sawtooth'; e.o2.type = 'square'; e.f.type = 'lowpass'; e.f.Q.value = 3; e.g.gain.value = 0; e.o.connect(e.f); e.o2.connect(e.f); e.f.connect(e.g); e.n.buffer = this.noise; e.n.loop = true; e.nf.type = 'bandpass'; e.nf.Q.value = .8; e.ng.gain.value = 0; e.n.connect(e.nf); e.nf.connect(e.ng); e.ng.connect(e.g); e.g.connect(this.sg); e.o.start(); e.o2.start(); e.n.start(); }
     const t = ac.currentTime, v = r.v, bici = r.C.bici, gear = v < 16 ? 0 : v < 30 ? 1 : v < 45 ? 2 : v < 62 ? 3 : 4, lo = [0, 14, 27, 42, 58][gear], hi = [18, 32, 47, 64, 100][gear]; let rpm = G.state === 'cd' ? .15 + (r.rev || 0) * .9 : .35 + clamp((v - lo) / (hi - lo), 0, 1) * .65; if (r.y > .1) rpm = 1.1; if (r.turbo > 0 || r.ext > 0) rpm += .22;
     const base = { norma: 52, multa: 46, pana: 74, rappi: 84, yesi: 88, james: 30 }[r.ch]; const f = base * (1 + rpm * 2.3); e.o.frequency.setTargetAtTime(f * (1 + Math.random() * .015), t, .03); e.o2.frequency.setTargetAtTime(f * (bici ? 6 : .5), t, .03); e.f.frequency.setTargetAtTime(bici ? 900 : 300 + rpm * 1500, t, .05); e.nf.frequency.setTargetAtTime(500 + v * 26, t, .1);
     // El motor baja durante la entrada del poder y la respuesta.
     const motor = r.ext > 0 ? (r.ext > (r.ch === 'rappi' ? 5 : 3.75) ? .19 : .62) : 1;
+    updateSpeedAudio(e, i, r, motor);
     const k = motor / Math.max(1, G.humans.length * .7); e.ng.gain.setTargetAtTime(clamp(v / 90, 0, 1) * (bici ? 1.1 : .5), t, .1); e.g.gain.setTargetAtTime(r.st === 'crash' || r.out ? 0 : (bici ? .035 : .085) * k * (G.state === 'cd' ? .7 : 1), t, .04);
   },
   engOff() { for (let i = 0; i < 4; i++) this.engine(i, null); }

@@ -15,6 +15,7 @@ const scenarios = [
   ['Aterrizajes de precisión y pantalla dividida', 'trucos'],
   ['Combos y premios de ¿Una más?', 'combos'],
   ['Choques de Barrio, audio y rebotes', 'choques'],
+  ['A Todo Gas, turbo y movimiento reducido', 'velocidad'],
   ['Controles táctiles y rotación', 'touch'],
   ['Quince carreras en cinco pistas', 'sim'],
   ['Fotomultas individuales y en pantalla dividida', 'foto'],

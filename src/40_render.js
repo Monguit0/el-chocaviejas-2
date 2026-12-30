@@ -26,29 +26,34 @@ function banner(kind) {
 class View {
   constructor(r, x, y, w, h) {
     this.r = r; this.X = x; this.Y = y; this.w = w; this.h = h; [this.c, this.g] = mkc(w, h); this.cx = r.x * .8; this.trauma = 0; this.pops = []; this.co = null; this.bgx = 0; this.t = 0; this.f = 1; this.zoomT = 0; this.superT = 0; this.n = 0; this.sh = [0, 0]; this.shown = 0;
+    this.speed = new SpeedFX();
+    this.shiftX = 0;
     if (r.human >= 0) CrashArt.outline(r);
-    const small = h < 200; this.k = w >= 600 ? (small ? 34 : 53) : (small ? 27 : 38); this.F0 = w >= 600 ? (small ? 215 : 360) : (small ? 170 : 290); this.hy = h * (small ? .40 : .45); this.gy = h * (small ? .93 : .915); this.camH = (this.gy - this.hy) / this.k;
+    const small = h < 200; this.k = w >= 600 ? (small ? 34 : 53) : (small ? 27 : 38); this.F0 = w >= 600 ? (small ? 215 : 360) : (small ? 170 : 290); this.hy = h * (small ? .40 : .45); this.gy = h * (small ? .93 : .915);
     this.SX = new Float32Array(120); this.SY = new Float32Array(120); this.SC = new Float32Array(120);
   }
   callout(s, sty = 'gold', big) { if (this.co && this.co.big && !big && this.co.t < .8) { this.pop(s, sty); return; } this.co = { s, sty, big, t: 0 }; }
   pop(s, sty = 'white') { this.pops.push({ s, sty, t: 0 }); if (this.pops.length > (this.h < 200 ? 3 : 5)) this.pops.shift(); }
   tick(dt) { // tiempo real
+    this.speed.tick(this.r);
     const r = this.r; this.t += dt; this.trauma = Math.max(0, this.trauma - dt * 1.7); const s = this.trauma * this.trauma * OPT.shake, m = this.h < 200 ? .5 : 1; this.sh = [Math.sin(this.t * 71) * 13 * s * m, Math.sin(this.t * 93) * 9 * s * m];
     for (const k of ['zoomT', 'superT', 'crashT', 'noT']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt * (k === 'zoomT' ? 4 : 1)); if (this.co && (this.co.t += dt) > (this.co.big ? 1.7 : 1.2)) this.co = null; for (const p of this.pops) p.t += dt; this.pops = this.pops.filter(p => p.t < 1.15);
     if (this.fm) this.fm.t += dt;
     const f = r.ext > 0 ? .74 : r.turbo > 0 ? .82 : 1 - clamp((r.v - 50) / 60, 0, .1); this.f += (f - (this.zoomT > .5 ? .03 : 0) - this.f) * Math.min(1, dt * 6); this.shown += (r.score - this.shown) * Math.min(1, dt * 9);
     this.pt = (this.pt || 0) + (G.tr.slope(r.z) * 46 - (this.pt || 0)) * .08; this.yy = lerp(this.yy || 0, r.st === 'crash' ? 0 : r.y * .7, .35); const sg = G.tr.seg(r.z); this.bgx += sg.c * r.v * dt * 300; const tx = clamp(r.x, -8, 8) * (this.w < 400 ? .94 : .8); this.cx += (tx - this.cx) * Math.min(1, dt * 9);
   }
-  proj(z, x, y) { const Z = z - this.cz; if (Z < .5) return null; const f = z / SEG - this.b, n = f | 0; if (f < 0 || n >= this.N - 1) return null; const t = f - n, s = this.F / Z; return { x: this.w / 2 + (lerp(this.SX[n], this.SX[n + 1], t) + x - this.cx) * s + this.sh[0], y: this.H0 - (lerp(this.SY[n], this.SY[n + 1], t) + y - this.cy) * s, s, clip: this.SC[n], Z }; }
-  render() {
+  proj(z, x, y) { const Z = z - this.cz; if (Z < .5) return null; const f = z / SEG - this.b, n = f | 0; if (f < 0 || n >= this.N - 1) return null; const t = f - n, s = this.F / Z; return { x: this.w / 2 + (lerp(this.SX[n], this.SX[n + 1], t) + x - this.cx) * s + this.shiftX, y: this.H0 - (lerp(this.SY[n], this.SY[n + 1], t) + y - this.cy) * s, s, clip: this.SC[n], Z }; }
+  render(photo = false) {
     if (!G.objsNear) return; // todavía no corrió el primer paso
-    const q = this.g, r = this.r, tr = G.tr, w = this.w, h = this.h, S = tr.S; this.F = this.F0 * this.f; const D = this.F / this.k; this.cz = Math.max(0, r.z - D); if (r.z - D < 0) this.cz = r.z - D;
-    const b = this.b = clamp(Math.floor(this.cz / SEG), 0, tr.n - 4), N = this.N = Math.min((w < 400 ? 62 : 74) - QL.v * 9, tr.n - b - 1); const sg = tr.seg(r.z), T = THEMES[sg.th]; const H0 = this.H0 = this.hy + this.sh[1] + (this.pt || 0) * (h / 360); this.cy = tr.yAt(r.z) + (this.yy || 0) + this.camH; this.T = T;
+    const q = this.g, r = this.r, tr = G.tr, w = this.w, h = this.h, S = tr.S;
+    SpeedFX.camera(this, photo);
+    this.showSpeed = !photo && (OPT.shake || OPT.flash) && this.speed.heat > 0;
+    const b = this.b = clamp(Math.floor(this.cz / SEG), 0, tr.n - 4), N = this.N = Math.min((w < 400 ? 62 : 74) - QL.v * 9, tr.n - b - 1); const sg = tr.seg(r.z), T = THEMES[sg.th]; const H0 = this.H0; this.T = T;
     // --- cielo y skyline
-    q.globalAlpha = 1; q.fillStyle = T.sky; q.fillRect(0, 0, w, h); const bg = IMG[T.bg]; if (bg) { const bw = bg.width, by = Math.round(H0 - bg.height + 5); let ox = mod(Math.round(-this.bgx - this.cx * 2 + this.sh[0] * .4), bw * 2) - bw * 2; for (let i = 0; ox < w; i++, ox += bw) { if (ox + bw < 0) continue; if (i & 1) { q.save(); q.translate(ox + bw, by); q.scale(-1, 1); q.drawImage(bg, 0, 0); q.restore(); } else q.drawImage(bg, ox, by); } }
+    q.globalAlpha = 1; q.fillStyle = T.sky; q.fillRect(0, 0, w, h); const bg = IMG[T.bg]; if (bg) { const bw = bg.width, by = Math.round(H0 - bg.height + 5); let ox = mod(Math.round(-this.bgx - this.cx * 2 + this.shiftX * .4), bw * 2) - bw * 2; for (let i = 0; ox < w; i++, ox += bw) { if (ox + bw < 0) continue; if (i & 1) { q.save(); q.translate(ox + bw, by); q.scale(-1, 1); q.drawImage(bg, 0, 0); q.restore(); } else q.drawImage(bg, ox, by); } }
     if (T.storm) { const L = G.t % 7.3; if (L < .12 || (L > .2 && L < .28)) { q.fillStyle = `rgba(210,220,255,${.35 * OPT.flash + .06})`; q.fillRect(0, 0, w, H0 + 6); if (L < .02) sfx('explosion', null, .35, .5); } }
     // --- calle, de cerca a lejos con recorte por lomas
-    let x = 0, hd = 0, clip = h; const fz = this.cz / SEG - b; hd = -S[b].c * SEG * fz; q.fillStyle = T.gnd[0]; const W2 = w / 2 + this.sh[0], F = this.F;
+    let x = 0, hd = 0, clip = h; const fz = this.cz / SEG - b; hd = -S[b].c * SEG * fz; q.fillStyle = T.gnd[0]; const W2 = w / 2 + this.shiftX, F = this.F;
     for (let n = 0; n <= N; n++) { this.SX[n] = x; this.SY[n] = S[b + n].y; hd += S[b + n].c * SEG; x += hd * SEG; }
     let q0 = r.z; const off0 = lerp(this.SX[Math.floor(r.z / SEG) - b] || 0, this.SX[Math.floor(r.z / SEG) - b + 1] || 0, (r.z / SEG) % 1); for (let n = 0; n <= N; n++) this.SX[n] -= off0;
     for (let n = 0; n < N; n++) {
@@ -62,9 +67,11 @@ class View {
       clip = Math.max(0, Math.min(clip, top));
     }
     if (clip > H0 - 40) { const gr = q.createLinearGradient(0, clip - 9, 0, clip + h * .07); gr.addColorStop(0, T.fog + '00'); gr.addColorStop(.35, T.fog + '90'); gr.addColorStop(1, T.fog + '00'); q.fillStyle = gr; q.fillRect(0, clip - 9, w, h * .07 + 9); }
+    if (this.showSpeed) SpeedArt.asphalt(this, q);
     this.sprites(q, S, b, N);
     if (r.crashFX && !r.out) CrashArt.draw(this, q, r);
     this.over(q, w, h, T);
+    if (this.showSpeed) SpeedArt.overlay(this, q);
   }
   bill(q, sp, p, hm, o = {}) { // cartel: hm = alto en metros
     let sc = hm * p.s / (o.ref || sp.h), wpx = sp.w * sc, hpx = sp.h * sc; if (wpx < 1) return; const x = p.x - (o.flip ? sp.w - sp.ax : sp.ax) * sc; if (x > this.w || x + wpx < 0) return; let y = p.y - hpx, sh = sp.h, dh = hpx; if (p.y > p.clip + .5 && !o.nc) { const cut = p.y - p.clip; if (cut >= hpx) return; dh -= cut; sh = Math.max(1, sp.h * dh / hpx); }
@@ -103,6 +110,7 @@ class View {
     if (r.out) return; const me = r === this.r, K = 1.25, tm = G.t, ref = 127; let f = 'ride', flip = false, rot = 0; const pit = r.pitch || 0; const p = this.proj(r.z, r.x, r.y); if (!p) return; const g0 = r.y > 0 ? this.proj(r.z, r.x, 0) : p, hm = RH * K, sc = hm * p.s / ref; const S = n => chS(r.ch, n, r.col);
     if (me && r.crashFX) return;
     if (r.st === 'crash') { const c = this.proj(r.z, r.x + Math.sin(r.crot) * .3, r.cy); this.shadow(q, g0, 1.6); drawC(q, r.flash > 0 ? sil(S('crash'), '#fff') : S('crash'), c.x, c.y - .85 * p.s, sc, r.cy < .02 && Math.abs(r.cvy) < 1 ? -1.35 : r.crot * 2.2); return; }
+    if (me && this.showSpeed) SpeedArt.wake(this, q, p);
     if (me && r.human >= 0 && r.combo && !r.done && !r.ext && G.mode !== 'tut') comboFX.rider(this, p, g0);
     this.shadow(q, g0, r.ch === 'norma' ? 1.7 : 1.25, r.y > 2 ? .5 : 1);
     if (r.inv > .3 && r.ext <= 0 && 0) return;

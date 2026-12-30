@@ -27,7 +27,7 @@ function drawFoto(v) { // antes del dibujo normal: una sola pasada extra, en el 
   // foto posada: misma escena, sin estallidos, con la vieja en primer plano. Después todo vuelve a su lugar
   const l = f.l, r = v.r, L0 = { st: l.st, x: l.x, y: l.y, z: l.z, rot: l.rot }, sh = v.sh, fl = r.flash, iv = r.inv, bb = r.bubT; G.parts = []; v.sh = [0, 0]; r.flash = 0; r.inv = 0; r.bubT = 0; Object.assign(l, { st: 'fly', x: r.x - 1.75, y: r.y + .55 + rnd(.35), z: r.z + .35, rot: rnd(-.5, .5) });
   for (const [k, x, y] of [['verdura', -.7, 2.5], ['banana', -2.9, 2.3], ['sandia', -3, .7]]) G.parts.push({ z: r.z + .5, x: r.x + x, y: r.y + y, life: 9, t: 1, size: .5, rot: rnd(6), sp: 'items.' + k });
-  v.render(); f.img = fmCard(v); G.parts = P; v.sh = sh; r.flash = fl; r.inv = iv; r.bubT = bb; Object.assign(l, L0);
+  v.render(true); f.img = fmCard(v); G.parts = P; v.sh = sh; r.flash = fl; r.inv = iv; r.bubT = bb; Object.assign(l, L0);
 }
 function drawFotoCard(v) {
   const f = v.fm, q = v.g; if (!f || !f.img) return; const t = f.t - SHOT, sm = v.h < 200, md = v.w < 400, c = f.img, D = 2.7;

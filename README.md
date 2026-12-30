@@ -36,6 +36,12 @@ También podés bajar [`dist/index.html`](dist/index.html) y abrirlo con doble c
 
 Jugando solo, valen los dos teclados a la vez.
 
+### A Todo Gas
+
+A medida que acelerás se abre el campo de visión, baja la cámara y aparecen estelas en los faros y los bordes del camino. Con auriculares podés escuchar de qué lado te pasa cada vehículo. El turbo refuerza el efecto y al chocar se corta el viento para que se escuche el golpe.
+
+El velocímetro y las distancias de frenado siguen iguales. En Opciones, desactivá **Temblor de pantalla** y elegí **Destellos suaves** para quitar los efectos visuales de A Todo Gas. En calidad baja se omite el desenfoque lateral.
+
 ### Choques de barrio
 
 Al chocar de frente, la rueda sale hacia un costado y cada piloto pierde objetos propios. El golpe metálico, la rueda y el primer rebote contra el asfalto suenan por separado. El tiempo de recuperación y el impulso del choque se mantienen. Con casco o invulnerabilidad se evita la caída.
@@ -117,7 +123,7 @@ Si ya tenés un ejecutable de Chrome o Chromium, podés definir `CHROME_PATH` co
 
 | Comando | Qué comprueba |
 |---|---|
-| `npm test` | Teclado, multitáctil, tutorial, 13 trucos, combos, choques de los seis pilotos, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
+| `npm test` | Teclado, multitáctil, tutorial, 13 trucos, combos, choques de los seis pilotos, cámara y viento en turbo, progreso, reinicios, pantalla partida, fotomultas, carreras en las cinco pistas, entradas aleatorias y rendimiento. También verifica la detección de fallos. |
 | `npm run test:runner` | Un arranque correcto debe devolver 0. Una excepción, un error de consola o una espera vencida deben devolver 1. |
 | `python tests/regression.py` | Orden y señal de las voces de los seis pilotos, cancelación de selección y prioridad frente a los combos. Verifica los carteles, sonidos, estelas, poderes y remates de Éxtasis, el turbo corto y la pantalla dividida. |
 | `node tools/trucos.mjs` | Comprueba ambos límites del aterrizaje perfecto, los intentos tempranos, la caída del súper salto, el aplastón, el choque al caer mal y la independencia entre jugadores. |
