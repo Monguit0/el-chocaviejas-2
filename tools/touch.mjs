@@ -133,15 +133,6 @@ await frame('p6');
 await canvas(320, 184);
 await step(10);
 assert.ok(await ev('!CV2.S.S_Race.pause') && await ev('CV2.G.time') > paused, 'Seguir carrera');
-// Volver a tocar Salto durante el descenso de la misma maniobra.
-await until('CV2.G.humans[0].vy < 0 && landingSteps(CV2.G.humans[0]) <= 7', 40);
-await down(4,...await center('#pads [data-k=j]'));
-await step(2);
-await up(4);
-await until('CV2.G.humans[0].y === 0', 12);
-await step(7);
-assert.ok(await rider('r.stat.perfects === 1 && r.y === 0 && !r.jb'), 'Aterrizaje perfecto táctil sin salto extra');
-await frame('p_perfecto');
 await resize(390, 844);
 const [px, py] = await center('#zone');
 await down(1,px,py);
@@ -155,5 +146,34 @@ await step(2);
 assert.equal(await rider('r.in.x'), 0, 'Dirección neutra tras girar la pantalla');
 await center('#pads [data-k=j]');
 await frame('p8');
-console.log('Táctil OK en celular y tablet. Versus, willy, súper salto, truco, turbo y pausa.');
+
+// Aislar la prueba de precisión del tráfico aleatorio. Caer sobre el techo
+// de un auto prolongaría el vuelo de la carrera anterior por otro rebote.
+await ev(() => {
+  const c = CV2;
+  Object.assign(c.RUN,{mode:'camp',stage:0,players:[{ch:'james',dev:'touch'}],bots:[]});
+  c.jump(c.S.S_Race);
+  const g = c.G;
+  Object.assign(g,{state:'run',time:20,t:0,ladies:[],throwers:[]});
+  Object.assign(g.tr,{rows:[],sets:[],objs:[],gates:[]});
+  Object.assign(g.humans[0],{x:0,z:100,v:55});
+});
+await step(2);
+await down(2,...await center('#pads [data-k=j]'));
+await step(8);
+await down(3,...await center('#pads [data-k=a]'));
+await step(2);
+await up(3);
+await step(16);
+await up(2);
+await until('CV2.G.humans[0].stat.trucos === 1',30);
+await until('CV2.G.humans[0].vy < 0 && landingSteps(CV2.G.humans[0]) <= 7', 40);
+await down(4,...await center('#pads [data-k=j]'));
+await step(2);
+await up(4);
+await until('CV2.G.humans[0].y === 0', 12);
+await step(7);
+assert.ok(await rider('r.stat.perfects === 1 && r.y === 0 && !r.jb'), 'Aterrizaje perfecto táctil sin salto extra');
+await frame('p_perfecto');
+console.log('Táctil OK en celular y tablet. Versus, willy, súper salto, truco, turbo, pausa y aterrizaje perfecto.');
 await fin();
